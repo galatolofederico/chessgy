@@ -63,7 +63,6 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .hbtn.on svg { color: #8fd19e; }
 .hgroup:has(.hbtn.on) .hmore { border-color: var(--good); background: rgba(89, 169, 106, 0.22); color: #cfe9d5; }
 .hbtn:focus-visible, .hmore:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.mode:not(:empty) { font-style: normal; font-size: 11px; font-weight: 600; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: var(--bad); color: #fff; }
 
 .soundbtn {
   display: flex;
@@ -300,7 +299,38 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
 .message.bad { border-left-color: var(--bad); }
 .message .note { margin-top: 6px; color: #f0a39a; }
 .message .note:first-child { margin-top: 0; }
-.message .confirm { display: flex; gap: 8px; margin-top: 8px; }
+.message .why {
+  position: relative;
+  color: var(--muted, #aaa);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+  outline: none;
+}
+.message .why .tip {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s, visibility 0s linear 0.12s;
+}
+.message .why:hover .tip, .message .why:focus .tip {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0.25s, 0.25s;
+}
 .message .pgn { white-space: pre-wrap; font-size: 12px; margin: 0; user-select: all; }
 
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
@@ -404,7 +434,6 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
   .helperbar { gap: 4px; }
   .hbtn { padding: 0 9px; gap: 5px; font-size: 13px; }
   .has-more .hbtn { padding-right: 6px; }
-  .mode:not(:empty) { font-size: 10px; padding: 1px 3px; }
 }
 @media (max-width: 1060px) {
   .hbtn span, .newgame span { display: none; }

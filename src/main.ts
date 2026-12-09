@@ -37,14 +37,14 @@ type Settings = {
   safeMoves: boolean;
   evalBar: boolean;
   feedback: boolean;
-  antiBlunder: 'off' | 'warn' | 'block';
+  antiBlunder: boolean;
   strict: boolean;
   sound: boolean;
 };
 
 const DEFAULTS: Settings = {
   color: 'w', level: 3, control: false, controlNumbers: false, hanging: true, threats: false,
-  safeMoves: false, evalBar: false, feedback: true, antiBlunder: 'off', strict: false,
+  safeMoves: false, evalBar: false, feedback: true, antiBlunder: false, strict: false,
   sound: true,
 };
 
@@ -55,6 +55,8 @@ type SavedGame = { moves: string[]; meta: PlyMeta[]; userColor: Color; result: s
 // ---- state --------------------------------------------------------------------
 
 const settings: Settings = { ...DEFAULTS, ...loadJSON<Partial<Settings>>('chessgy.settings', {}) };
+// Older versions stored anti-blunder as 'off' | 'warn' | 'block'.
+settings.antiBlunder = settings.antiBlunder === true || (settings.antiBlunder as unknown) === 'warn' || (settings.antiBlunder as unknown) === 'block';
 const chess = new Chess();
 setSoundEnabled(settings.sound);
 unlockAudio();
@@ -64,7 +66,7 @@ let result: string | null = null; // set on resignation; other endings come from
 let assists: Assists = { hints: 0, takebacks: 0, saved: 0 };
 
 let epoch = 0; // bumped on every position change so stale async results are dropped
-let busy = false; // a move is being checked or awaits confirmation
+let busy = false; // a move is being checked by anti-blunder
 let hintStage = 0;
 let threat: Arrow | null = null;
 let refutation: Arrow | null = null;
@@ -293,14 +295,13 @@ function renderControls() {
     el.classList.toggle('active', String(settings[key]) === el.dataset.value);
   });
   ($('#control-numbers-row') as HTMLElement).classList.toggle('disabled', !settings.control);
-  ($('#strict-row') as HTMLElement).classList.toggle('disabled', settings.antiBlunder === 'off');
+  ($('#strict-row') as HTMLElement).classList.toggle('disabled', !settings.antiBlunder);
   document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((el) => {
     const key = el.dataset.toggle as keyof Settings;
-    const on = key === 'antiBlunder' ? settings.antiBlunder !== 'off' : Boolean(settings[key]);
+    const on = Boolean(settings[key]);
     el.classList.toggle('on', on);
     el.setAttribute('aria-pressed', String(on));
   });
-  $('#anti-mode').textContent = settings.antiBlunder === 'block' ? 'block' : '';
   const userMoved = chess.history({ verbose: true }).some((m) => m.color === userColor);
   ($('#btn-takeback') as HTMLButtonElement).disabled = busy || !userMoved;
   ($('#btn-hint') as HTMLButtonElement).disabled = busy || gameOver() || !isUserTurn();
@@ -368,16 +369,27 @@ function feedbackMessage(ply: number, ev: MoveEval) {
   setMessage(text, VERDICT_KIND[ev.verdict]);
 }
 
-function confirmBlunder(html: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    setMessage(
-      `${html}<div class="confirm"><button class="btn" id="cf-back">Take it back</button>` +
-        `<button class="btn ghost" id="cf-play">Play anyway</button></div>`,
-      'bad',
-    );
-    $('#cf-back').onclick = () => resolve(false);
-    $('#cf-play').onclick = () => resolve(true);
-  });
+/** Say the move was stopped; the reason and the refuting reply show only on hovering "Why?". */
+function blockedMessage(san: string, ev: MoveEval) {
+  const label = ev.verdict === 'blunder' ? 'a blunder' : 'a mistake';
+  setMessage(
+    `<b>${san}</b> would be ${label}. Try another move. ` +
+      `<span class="why" tabindex="0">Why?<span class="tip" role="tooltip">${ev.why[0].toUpperCase()}${ev.why.slice(1)}.</span></span>`,
+    'bad',
+  );
+  const why = $('#message .why') as HTMLElement;
+  const arrow: Arrow | null = ev.replyUci
+    ? { from: ev.replyUci.slice(0, 2), to: ev.replyUci.slice(2, 4), kind: 'refute' }
+    : null;
+  const show = (on: boolean) => {
+    if (!arrow || !why.isConnected) return;
+    refutation = on ? arrow : null;
+    renderHelpers();
+  };
+  why.addEventListener('mouseenter', () => show(true));
+  why.addEventListener('mouseleave', () => show(false));
+  why.addEventListener('focus', () => show(true));
+  why.addEventListener('blur', () => show(false));
 }
 
 async function userMove(from: string, to: string) {
@@ -397,7 +409,7 @@ async function userMove(from: string, to: string) {
   hintArrow = null;
   threatJob?.cancel();
 
-  if (settings.antiBlunder !== 'off') {
+  if (settings.antiBlunder) {
     busy = true;
     renderStatus();
     renderControls();
@@ -405,31 +417,12 @@ async function userMove(from: string, to: string) {
     if (epoch !== myEpoch) return;
     const limit = settings.strict ? 20 : 30;
     if (ev && ev.drop >= limit) {
-      refutation = ev.replyUci ? { from: ev.replyUci.slice(0, 2), to: ev.replyUci.slice(2, 4), kind: 'refute' } : null;
-      const label = ev.verdict === 'blunder' ? 'a blunder' : 'a mistake';
-      const head = `<b>${move.san}</b> would be ${label}: ${ev.why}.`;
-      if (settings.antiBlunder === 'block') {
-        busy = false;
-        assists.saved++;
-        setMessage(`${head} Try another move.`, 'bad');
-        playSound('warn');
-        save();
-        return render();
-      }
-      render(); // put the piece back while the user decides
-      playSound('warn');
-      busy = true;
-      renderStatus();
-      const play = await confirmBlunder(head);
       busy = false;
-      if (epoch !== myEpoch) return;
-      if (!play) {
-        assists.saved++;
-        setMessage('Good call. Find a better move.', 'info');
-        save();
-        return render();
-      }
-      refutation = null;
+      assists.saved++;
+      blockedMessage(move.san, ev);
+      playSound('warn');
+      save();
+      return render();
     }
     busy = false;
     commitUserMove(move, ev);
@@ -531,7 +524,7 @@ async function findThreat() {
   threat = { from: r.bestmove.slice(0, 2), to: r.bestmove.slice(2, 4), kind: 'threat' };
   renderHelpers();
   const san = sanOf(nullMoveFen(fen), r.bestmove);
-  if (!busy && !$('#message .confirm'))
+  if (!busy)
     appendNote(`⚠ Threat: your opponent wants to play <b>${san}</b>${isMate ? ` (mate in ${score.mate})` : ''}.`);
 }
 
@@ -662,17 +655,11 @@ document.querySelectorAll<HTMLButtonElement>('[data-seg]').forEach((el) => {
   });
 });
 
-// Helper buttons in the top bar: one click toggles. Anti-blunder remembers its last mode.
-let lastAntiBlunder: 'warn' | 'block' = settings.antiBlunder === 'block' ? 'block' : 'warn';
+// Helper buttons in the top bar: one click toggles.
 document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((el) => {
   el.addEventListener('click', () => {
     const key = el.dataset.toggle as keyof Settings;
-    if (key === 'antiBlunder') {
-      if (settings.antiBlunder !== 'off') lastAntiBlunder = settings.antiBlunder;
-      settings.antiBlunder = settings.antiBlunder === 'off' ? lastAntiBlunder : 'off';
-    } else {
-      (settings as Record<string, unknown>)[key] = !settings[key];
-    }
+    (settings as Record<string, unknown>)[key] = !settings[key];
     settingChanged(key);
   });
 });

@@ -24,7 +24,7 @@
           <button class="hbtn" data-toggle="safeMoves" title="Safe-move colors: when you pick up a piece, its target squares turn green (safe), yellow (even trade) or red (loses material)." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Safe moves</span></button>
         </div>
         <div class="hgroup has-more">
-          <button class="hbtn" data-toggle="antiBlunder" title="Anti-blunder: checks every move with the engine before it is played." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>Anti-blunder</span><em class="mode" id="anti-mode"></em></button><button class="hmore" popovertarget="pop-anti" aria-label="Anti-blunder options" title="Anti-blunder options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+          <button class="hbtn" data-toggle="antiBlunder" title="Anti-blunder: checks every move with the engine and stops blunders." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>Anti-blunder</span></button><button class="hmore" popovertarget="pop-anti" aria-label="Anti-blunder options" title="Anti-blunder options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
         </div>
         <div class="hgroup">
           <button class="hbtn" data-toggle="feedback" title="Move feedback: rates each of your moves and names the best one." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg><span>Feedback</span></button>
@@ -104,12 +104,7 @@
     </div>
 
     <div id="pop-anti" class="pop" popover>
-      <p class="pop-desc">Checks every move with the engine before it is played.</p>
-      <div class="seg">
-        <button data-seg="antiBlunder" data-value="off">Off</button>
-        <button data-seg="antiBlunder" data-value="warn">Warn</button>
-        <button data-seg="antiBlunder" data-value="block">Block</button>
-      </div>
+      <p class="pop-desc">Checks every move with the engine and does not let you play a blunder.</p>
       <label class="toggle" id="strict-row">
         <input type="checkbox" data-setting="strict" />
         <span class="switch"></span>
