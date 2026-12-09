@@ -99,6 +99,7 @@ test('safety: a square covered by an enemy pawn is bad for my pieces', () => {
   assert.equal(s[sqIdx('e4')], 'bad');
   assert.equal(s[sqIdx('e2')], 'good'); // nothing of black's reaches it
   assert.equal(s[sqIdx('f5')], 'bad'); // bishop and knight cover it, the g6 pawn takes
+  assert.equal(s[sqIdx('c3')], null); // my own knight stands there
 });
 
 test('safety: starting position', () => {

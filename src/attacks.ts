@@ -267,8 +267,9 @@ function landing(b: Board, to: number, side: Color, pinned: Map<number, Dir>): T
  * Square safety from `me`'s point of view. A square is judged by whether one of
  * my pieces could stand on it without losing material; where none of mine can
  * get there, by whether the opponent's could (a square they cannot use is mine).
- * Squares neither side can reach fall back to counting attackers; squares no
- * piece bears on are null.
+ * Squares neither side can reach fall back to counting attackers. Squares no
+ * piece bears on, and squares holding my own pieces (nothing of mine can land
+ * there; the Hanging overlay covers their safety), are null.
  */
 export function safetyMap(b: Board, me: Color, counts: Control[] = controlMap(b)): (Tone | null)[] {
   const them = opp(me);
@@ -276,6 +277,7 @@ export function safetyMap(b: Board, me: Color, counts: Control[] = controlMap(b)
   return counts.map((c, sq) => {
     const mine = c[me], theirs = c[them];
     if (mine === 0 && theirs === 0) return null;
+    if (b[sq]?.color === me) return null;
     const t = landing(b, sq, me, pinned[me]);
     if (t) return t;
     const u = landing(b, sq, them, pinned[them]);
