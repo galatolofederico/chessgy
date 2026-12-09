@@ -29,8 +29,14 @@ npm run build    # static site in dist/
 
 ## Deploying
 
-Push to `main` on GitHub and enable Pages with **Settings → Pages → Source: GitHub
-Actions**. The workflow in `.github/workflows/deploy.yml` builds and publishes `dist/`.
+Enable Pages with **Settings → Pages → Source: GitHub Actions**. The workflow in
+`.github/workflows/deploy.yml` tests and builds every push to `main` and every pull
+request, and publishes `dist/` only when a `v*` tag is pushed:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 ## How the helpers decide
 
