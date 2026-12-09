@@ -167,7 +167,7 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
   inset: 37%;
   border-radius: 50%;
   background: rgba(20, 85, 30, 0.5);
-  z-index: 4;
+  z-index: 1; /* above the tint, below the pieces layer (z-index 2) */
 }
 .sq.dest-capture::before {
   content: '';
@@ -183,7 +183,7 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .sq.dest-capture.safe-equal::before { background: radial-gradient(transparent 0%, transparent 72%, rgba(230, 180, 30, 0.9) 74%); }
 .sq.dest-capture.safe-bad::before { background: radial-gradient(transparent 0%, transparent 72%, rgba(215, 45, 35, 0.9) 74%); }
 /* coordinates use ::after on edge squares; keep dots visible there */
-.sq.dest-empty[data-file]:not([data-file=''])::after { content: ''; right: auto; bottom: auto; }
+.sq.dest-empty[data-file]:not([data-file=''])::after { content: ''; right: 37%; bottom: 37%; }
 
 /* marks */
 .sq.mark-hang-own .tint { box-shadow: inset 0 0 0 4px rgba(215, 45, 35, 0.9); }
