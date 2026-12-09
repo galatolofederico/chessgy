@@ -187,12 +187,10 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .piece.no-anim { transition: none; }
 
 .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
-.arrows line { stroke-width: 0.16; stroke-linecap: round; opacity: 0.8; }
-line.arrow-threat { stroke: #e0403a; }
-line.arrow-refute { stroke: #e0403a; stroke-dasharray: 0.2 0.12; }
-line.arrow-hint, line.arrow-best { stroke: #3c84e6; }
-path.arrow-threat, path.arrow-refute { fill: #e0403a; opacity: 0.8; }
-path.arrow-hint, path.arrow-best { fill: #3c84e6; opacity: 0.8; }
+.arrows polygon { stroke-linejoin: round; stroke-width: 0.02; opacity: 0.78; }
+polygon.arrow-threat { fill: #d93b35; stroke: #d93b35; }
+polygon.arrow-refute { fill: #d93b35; stroke: #d93b35; opacity: 0.5; }
+polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
 
 .promo { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.45); }
 .promo.hidden { display: none; }

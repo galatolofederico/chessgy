@@ -245,36 +245,37 @@ export class BoardView {
   private drawArrows() {
     const ns = 'http://www.w3.org/2000/svg';
     this.svg.textContent = '';
-    const defs = document.createElementNS(ns, 'defs');
-    for (const kind of ['threat', 'hint', 'refute', 'best']) {
-      const m = document.createElementNS(ns, 'marker');
-      m.id = `ah-${kind}`;
-      m.setAttribute('orient', 'auto');
-      m.setAttribute('markerWidth', '4');
-      m.setAttribute('markerHeight', '4');
-      m.setAttribute('refX', '2.05');
-      m.setAttribute('refY', '2');
-      const p = document.createElementNS(ns, 'path');
-      p.setAttribute('d', 'M0,0 V4 L3,2 Z');
-      p.setAttribute('class', `arrow-${kind}`);
-      m.append(p);
-      defs.append(m);
-    }
-    this.svg.append(defs);
+    // Each arrow is a single closed polygon (shaft + head) so the translucent
+    // fill never overlaps itself and the head always matches the shaft.
+    const shaft = 0.085; // half-width of the shaft
+    const head = 0.24; // half-width of the head
+    const headLen = 0.36;
+    const startGap = 0.28; // keep the tail clear of the moving piece
+    const tipGap = 0.08;
     for (const a of this.arrows) {
       const [x1, y1] = this.xy(a.from);
       const [x2, y2] = this.xy(a.to);
       const dx = x2 - x1, dy = y2 - y1;
       const len = Math.hypot(dx, dy);
-      const shorten = 0.45;
-      const line = document.createElementNS(ns, 'line');
-      line.setAttribute('x1', String(x1 + 0.5));
-      line.setAttribute('y1', String(y1 + 0.5));
-      line.setAttribute('x2', String(x2 + 0.5 - (dx / len) * shorten));
-      line.setAttribute('y2', String(y2 + 0.5 - (dy / len) * shorten));
-      line.setAttribute('class', `arrow-${a.kind}`);
-      line.setAttribute('marker-end', `url(#ah-${a.kind})`);
-      this.svg.append(line);
+      if (!len) continue;
+      const ux = dx / len, uy = dy / len; // along the arrow
+      const nx = -uy, ny = ux; // perpendicular
+      const sx = x1 + 0.5 + ux * startGap, sy = y1 + 0.5 + uy * startGap;
+      const tx = x2 + 0.5 - ux * tipGap, ty = y2 + 0.5 - uy * tipGap;
+      const bx = tx - ux * headLen, by = ty - uy * headLen; // head base
+      const pt = (x: number, y: number) => `${x.toFixed(3)},${y.toFixed(3)}`;
+      const poly = document.createElementNS(ns, 'polygon');
+      poly.setAttribute('points', [
+        pt(sx + nx * shaft, sy + ny * shaft),
+        pt(bx + nx * shaft, by + ny * shaft),
+        pt(bx + nx * head, by + ny * head),
+        pt(tx, ty),
+        pt(bx - nx * head, by - ny * head),
+        pt(bx - nx * shaft, by - ny * shaft),
+        pt(sx - nx * shaft, sy - ny * shaft),
+      ].join(' '));
+      poly.setAttribute('class', `arrow-${a.kind}`);
+      this.svg.append(poly);
     }
   }
 
