@@ -319,7 +319,14 @@ path.arrow-hint, path.arrow-best { fill: #3c84e6; opacity: 0.8; }
 .moves li { display: grid; grid-template-columns: 40px 1fr 1fr; padding: 2px 8px; }
 .moves li:nth-child(even) { background: rgba(255, 255, 255, 0.025); }
 .moves .num { color: var(--muted); }
+.mv { cursor: pointer; padding: 0 4px; border-radius: 3px; justify-self: start; }
+.mv:hover { background: rgba(255, 255, 255, 0.08); }
+.mv.cur { background: rgba(91, 155, 213, 0.35); color: #fff; }
 .mv sup { font-weight: 700; margin-left: 2px; }
+
+.movenav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+.movenav .btn { display: flex; justify-content: center; padding: 5px 0; }
+.movenav .btn.behind { background: rgba(91, 155, 213, 0.3); border-color: var(--accent); }
 .mv.best { color: #8fd19e; }
 .mv.inaccuracy sup { color: #56b4e9; }
 .mv.mistake sup { color: var(--warn); }

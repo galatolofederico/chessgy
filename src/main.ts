@@ -64,6 +64,8 @@ let hintStage = 0;
 let threat: Arrow | null = null;
 let refutation: Arrow | null = null;
 let currentEval: { fen: string; result: SearchResult } | null = null;
+/** Number of plies shown while browsing the history; null follows the live game. */
+let viewPly: number | null = null;
 
 const player = new Engine(ENGINE_URL);
 const analyst = new Engine(ENGINE_URL);
@@ -120,16 +122,24 @@ function restore(): boolean {
 const isUserTurn = () => chess.turn() === userColor;
 const gameOver = () => result !== null || chess.isGameOver();
 
-function lastMove(): [string, string] | null {
-  const h = chess.history({ verbose: true });
+/** The position on screen: the live game, or a past one while browsing. */
+function shown(): Chess {
+  if (viewPly === null) return chess;
+  const c = new Chess();
+  for (const san of chess.history().slice(0, viewPly)) c.move(san);
+  return c;
+}
+
+function lastMove(pos: Chess): [string, string] | null {
+  const h = pos.history({ verbose: true });
   const m = h[h.length - 1];
   return m ? [m.from, m.to] : null;
 }
 
-function checkSquare(): string | null {
-  if (!chess.inCheck()) return null;
-  const b = boardFromChess(chess);
-  const i = b.findIndex((p) => p?.type === 'k' && p.color === chess.turn());
+function checkSquare(pos: Chess): string | null {
+  if (!pos.inCheck()) return null;
+  const b = boardFromChess(pos);
+  const i = b.findIndex((p) => p?.type === 'k' && p.color === pos.turn());
   return i >= 0 ? sqName(i) : null;
 }
 
@@ -156,29 +166,33 @@ function analyse(fen: string): Promise<SearchResult> {
 // ---- rendering --------------------------------------------------------------------
 
 function render(animate = false) {
-  board.setPosition(boardFromChess(chess), lastMove(), checkSquare(), animate);
-  renderHelpers();
+  const pos = shown();
+  board.setPosition(boardFromChess(pos), lastMove(pos), checkSquare(pos), animate);
+  renderHelpers(pos);
   renderMoves();
   renderStatus();
   renderEval();
   renderControls();
 }
 
-function renderHelpers() {
-  const b = boardFromChess(chess);
+function renderHelpers(pos = shown()) {
+  const live = viewPly === null;
+  const b = boardFromChess(pos);
   board.setControl(settings.control ? controlMap(b) : null, settings.controlNumbers, userColor);
 
   const marks: Mark[] = [];
-  if (settings.hanging && !gameOver())
+  if (settings.hanging && !(live ? gameOver() : pos.isGameOver()))
     for (const h of hangingPieces(b))
       marks.push({ sq: sqName(h.sq), kind: h.color === userColor ? 'hang-own' : 'hang-opp' });
-  if (hintMark) marks.push({ sq: hintMark, kind: 'hint' });
+  if (live && hintMark) marks.push({ sq: hintMark, kind: 'hint' });
   board.setMarks(marks);
 
   const arrows: Arrow[] = [];
-  if (settings.threats && threat && isUserTurn()) arrows.push(threat);
-  if (refutation) arrows.push(refutation);
-  if (hintArrow) arrows.push(hintArrow);
+  if (live) {
+    if (settings.threats && threat && isUserTurn()) arrows.push(threat);
+    if (refutation) arrows.push(refutation);
+    if (hintArrow) arrows.push(hintArrow);
+  }
   board.setArrows(arrows);
 }
 let hintMark: string | null = null;
@@ -187,15 +201,22 @@ let hintArrow: Arrow | null = null;
 function renderMoves() {
   const ol = $('#moves');
   ol.textContent = '';
+  const cur = (viewPly ?? meta.length) - 1;
+  let curEl: HTMLElement | null = null;
   for (let i = 0; i < meta.length; i += 2) {
     const li = document.createElement('li');
     const num = document.createElement('span');
     num.className = 'num';
     num.textContent = `${i / 2 + 1}.`;
     li.append(num);
-    for (const m of meta.slice(i, i + 2)) {
+    for (const [j, m] of meta.slice(i, i + 2).entries()) {
       const s = document.createElement('span');
       s.className = `mv ${m.verdict ?? ''}`;
+      s.dataset.ply = String(i + j + 1);
+      if (i + j === cur) {
+        s.classList.add('cur');
+        curEl = s;
+      }
       s.textContent = m.san;
       if (m.verdict && VERDICT_GLYPH[m.verdict]) {
         const g = document.createElement('sup');
@@ -206,7 +227,27 @@ function renderMoves() {
     }
     ol.append(li);
   }
-  ol.scrollTop = ol.scrollHeight;
+  if (viewPly === null) ol.scrollTop = ol.scrollHeight;
+  else if (curEl) {
+    const top = curEl.offsetTop - ol.offsetTop;
+    if (top < ol.scrollTop || top + curEl.offsetHeight > ol.scrollTop + ol.clientHeight)
+      ol.scrollTop = top - ol.clientHeight / 2;
+  }
+  const n = meta.length, at = viewPly ?? n;
+  ($('#nav-first') as HTMLButtonElement).disabled = ($('#nav-prev') as HTMLButtonElement).disabled = at === 0;
+  ($('#nav-next') as HTMLButtonElement).disabled = ($('#nav-last') as HTMLButtonElement).disabled = at === n;
+  $('#nav-last').classList.toggle('behind', at < n);
+}
+
+/** Show the position after `ply` half-moves; the last one returns to the live game. */
+function goTo(ply: number) {
+  const n = meta.length;
+  const from = viewPly ?? n;
+  const to = Math.max(0, Math.min(n, ply));
+  if (to === from) return;
+  viewPly = to === n ? null : to;
+  board.deselect();
+  render(to === from + 1);
 }
 
 function renderStatus() {
@@ -268,7 +309,7 @@ function setMessage(html: string, kind: 'info' | 'good' | 'warn' | 'bad' = 'info
 // ---- user moves ---------------------------------------------------------------------
 
 function dests(from: string): Dest[] {
-  if (busy || gameOver() || !isUserTurn()) return [];
+  if (viewPly !== null || busy || gameOver() || !isUserTurn()) return [];
   const moves = chess.moves({ square: from as Move['from'], verbose: true });
   const seen = new Map<string, Dest>();
   const fen = chess.fen();
@@ -417,7 +458,7 @@ function positionChanged(animate: boolean) {
   threat = null;
   threatJob?.cancel();
   save();
-  render(animate);
+  render(animate && viewPly === null);
 
   const fen = chess.fen();
   if (gameOver()) {
@@ -499,6 +540,7 @@ function newGame() {
   analyses.clear();
   currentEval = null;
   busy = false;
+  viewPly = null;
   chess.reset();
   meta = [];
   result = null;
@@ -516,6 +558,7 @@ function takeback() {
   if (busy || !chess.history({ verbose: true }).some((m) => m.color === userColor)) return;
   opponentJob?.cancel();
   result = null;
+  viewPly = null;
   do {
     chess.undo();
     meta.pop();
@@ -641,6 +684,45 @@ $('#btn-flip').addEventListener('click', () => {
 });
 $('#btn-resign').addEventListener('click', resign);
 $('#btn-pgn').addEventListener('click', () => void copyPgn());
+
+// ---- history navigation ----------------------------------------------------------------
+
+const viewed = () => viewPly ?? meta.length;
+$('#moves').addEventListener('click', (e) => {
+  const mv = (e.target as HTMLElement).closest<HTMLElement>('.mv');
+  if (mv?.dataset.ply) goTo(Number(mv.dataset.ply));
+});
+$('#nav-first').addEventListener('click', () => goTo(0));
+$('#nav-prev').addEventListener('click', () => goTo(viewed() - 1));
+$('#nav-next').addEventListener('click', () => goTo(viewed() + 1));
+$('#nav-last').addEventListener('click', () => goTo(meta.length));
+
+document.addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if ((e.target as HTMLElement).closest('input, textarea, select, [popover]:popover-open')) return;
+  const keys: Record<string, () => number> = {
+    ArrowLeft: () => viewed() - 1,
+    ArrowRight: () => viewed() + 1,
+    ArrowUp: () => 0,
+    Home: () => 0,
+    ArrowDown: () => meta.length,
+    End: () => meta.length,
+  };
+  const target = keys[e.key];
+  if (!target) return;
+  e.preventDefault();
+  goTo(target());
+});
+
+// Scrolling the wheel over the board steps through the moves.
+let wheelAcc = 0;
+$('#board-wrap').addEventListener('wheel', (e) => {
+  e.preventDefault();
+  wheelAcc += e.deltaY;
+  if (Math.abs(wheelAcc) < 40) return;
+  goTo(viewed() + Math.sign(wheelAcc));
+  wheelAcc = 0;
+}, { passive: false });
 
 // ---- start ------------------------------------------------------------------------------
 
