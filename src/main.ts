@@ -286,6 +286,8 @@ function renderEval() {
   const whiteScore = line.score.mate !== undefined ? { mate: sign * line.score.mate } : { cp: sign * (line.score.cp ?? 0) };
   if (chess.isCheckmate()) whiteScore.mate = 0;
   ($('#evalbar .fill') as HTMLElement).style.height = `${winPct(whiteCp)}%`;
+  const blackAhead = whiteScore.mate !== undefined ? whiteScore.mate < 0 || (whiteScore.mate === 0 && chess.turn() === 'w') : whiteCp < 0;
+  bar.classList.toggle('black-ahead', blackAhead);
   $('#evalbar .evaltext').textContent = formatScore(whiteScore).replace('#-', '#');
 }
 

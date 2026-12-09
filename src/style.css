@@ -248,15 +248,18 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  bottom: 4px;
   writing-mode: vertical-rl;
+  transform: rotate(180deg);
   text-align: center;
   font-size: 10px;
   font-weight: 700;
-  color: #888;
-  mix-blend-mode: difference;
+  color: #403d39;
 }
+/* The score sits at the leading side's end of the bar, in contrast with it. */
+.evalbar.black-ahead .evaltext { bottom: auto; top: 4px; color: #eee; }
+.evalbar.flipped .evaltext { bottom: auto; top: 4px; }
+.evalbar.flipped.black-ahead .evaltext { top: auto; bottom: 4px; }
 
 /* ---- panel ---- */
 
