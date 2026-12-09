@@ -32,7 +32,15 @@ export class BoardView {
   private board: Board = new Array(64).fill(null);
   private selected: string | null = null;
   private currentDests: Dest[] = [];
-  private drag: { from: string; img: HTMLImageElement; moved: boolean; x0: number; y0: number } | null = null;
+  private drag: {
+    from: string;
+    img: HTMLImageElement;
+    moved: boolean;
+    x0: number;
+    y0: number;
+    /** The piece was already selected when pressed: a plain click deselects it. */
+    wasSelected: boolean;
+  } | null = null;
   private lastMove: [string, string] | null = null;
   private check: string | null = null;
   private arrows: Arrow[] = [];
@@ -304,9 +312,10 @@ export class BoardView {
       return;
     }
     e.preventDefault();
-    this.select(sq);
+    const wasSelected = this.selected === sq;
+    if (!wasSelected) this.select(sq);
     const img = this.pieces.get(sqIdx(sq));
-    if (img) this.drag = { from: sq, img, moved: false, x0: e.clientX, y0: e.clientY };
+    if (img) this.drag = { from: sq, img, moved: false, x0: e.clientX, y0: e.clientY, wasSelected };
   }
 
   private pointerMove(e: PointerEvent) {
@@ -326,7 +335,11 @@ export class BoardView {
     this.drag = null;
     d.img.classList.remove('dragging');
     this.place(d.img, d.from);
-    if (!d.moved) return; // a click: keep the selection
+    if (!d.moved) {
+      // A click: select on the first one, deselect on a second one.
+      if (d.wasSelected) this.select(null);
+      return;
+    }
     const sq = this.squareAt(e.clientX, e.clientY);
     if (sq && sq !== d.from && this.currentDests.some((x) => x.sq === sq)) {
       // Show the piece on its target while the move is processed.
