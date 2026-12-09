@@ -65,6 +65,23 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .hbtn:focus-visible, .hmore:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mode:not(:empty) { font-style: normal; font-size: 11px; font-weight: 600; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: var(--bad); color: #fff; }
 
+.soundbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: pointer;
+}
+.soundbtn:hover { color: var(--text); background: var(--card-2); }
+.soundbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.soundbtn .mute, .soundbtn.on .wave { display: inline; }
+.soundbtn .wave, .soundbtn.on .mute { display: none; }
 .newgame { display: flex; align-items: center; gap: 6px; height: 34px; flex: none; }
 
 /* popovers (new game, helper options) */

@@ -6,6 +6,7 @@ import { Engine, formatScore, toCp, winPct, type Job, type SearchResult } from '
 import {
   PIECE_NAMES, VERDICT_GLYPH, moveSafety, nullMoveFen, sanOf, uciToMove, verdictFor, type Verdict,
 } from './helpers.ts';
+import { play as playSound, playMove, setSoundEnabled, unlockAudio } from './sound.ts';
 
 // ---- configuration ----------------------------------------------------------
 
@@ -38,11 +39,13 @@ type Settings = {
   feedback: boolean;
   antiBlunder: 'off' | 'warn' | 'block';
   strict: boolean;
+  sound: boolean;
 };
 
 const DEFAULTS: Settings = {
   color: 'w', level: 3, control: false, controlNumbers: false, hanging: true, threats: false,
   safeMoves: false, evalBar: false, feedback: true, antiBlunder: 'off', strict: false,
+  sound: true,
 };
 
 type PlyMeta = { san: string; verdict?: Verdict };
@@ -53,6 +56,8 @@ type SavedGame = { moves: string[]; meta: PlyMeta[]; userColor: Color; result: s
 
 const settings: Settings = { ...DEFAULTS, ...loadJSON<Partial<Settings>>('chessgy.settings', {}) };
 const chess = new Chess();
+setSoundEnabled(settings.sound);
+unlockAudio();
 let userColor: Color = 'w';
 let meta: PlyMeta[] = [];
 let result: string | null = null; // set on resignation; other endings come from chess.js
@@ -248,6 +253,8 @@ function goTo(ply: number) {
   viewPly = to === n ? null : to;
   board.deselect();
   render(to === from + 1);
+  if (to === from + 1) playMove(chess.history({ verbose: true })[to - 1]);
+  else if (to === from - 1) playSound('move');
 }
 
 function renderStatus() {
@@ -405,10 +412,12 @@ async function userMove(from: string, to: string) {
         busy = false;
         assists.saved++;
         setMessage(`${head} Try another move.`, 'bad');
+        playSound('warn');
         save();
         return render();
       }
       render(); // put the piece back while the user decides
+      playSound('warn');
       busy = true;
       renderStatus();
       const play = await confirmBlunder(head);
@@ -441,7 +450,7 @@ async function userMove(from: string, to: string) {
 }
 
 function commitUserMove(move: Move, ev: MoveEval | null) {
-  chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+  playMove(chess.move({ from: move.from, to: move.to, promotion: move.promotion }));
   meta.push({ san: move.san, verdict: settings.feedback && ev ? ev.verdict : undefined });
   if (settings.feedback && ev) feedbackMessage(meta.length - 1, ev);
   else if (!settings.feedback) setMessage('');
@@ -464,6 +473,9 @@ function positionChanged(animate: boolean) {
   if (gameOver()) {
     const text = gameResultText();
     if (text) setMessage(text, chess.isCheckmate() && chess.turn() !== userColor ? 'good' : 'info');
+    const won = chess.isCheckmate() && chess.turn() !== userColor;
+    const lost = result !== null || chess.isCheckmate();
+    setTimeout(() => playSound(won ? 'win' : lost ? 'lose' : 'draw'), 180);
     return;
   }
   void analyse(fen).then((r) => {
@@ -497,6 +509,7 @@ async function engineMove() {
   if (wait > 0) await new Promise((res) => setTimeout(res, wait));
   if (epoch !== e || !uci) return;
   const m = chess.move(uciToMove(uci));
+  playMove(m);
   meta.push({ san: m.san });
   positionChanged(true);
 }
@@ -551,6 +564,7 @@ function newGame() {
   player.newGame();
   analyst.newGame();
   setMessage(userColor === 'w' ? 'You play White. Good luck!' : 'You play Black. Good luck!');
+  playSound('start');
   positionChanged(false);
 }
 
@@ -566,6 +580,7 @@ function takeback() {
   assists.takebacks++;
   refutation = null;
   setMessage('Move taken back.');
+  playSound('move');
   positionChanged(false);
 }
 
@@ -624,6 +639,10 @@ function settingChanged(key: keyof Settings) {
   if (key === 'evalBar') renderEval();
   if (key === 'threats' && settings.threats) void findThreat();
   if (key === 'safeMoves') board.deselect();
+  if (key === 'sound') {
+    setSoundEnabled(settings.sound);
+    playSound('move');
+  }
 }
 
 document.querySelectorAll<HTMLInputElement>('input[data-setting]').forEach((el) => {
