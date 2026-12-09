@@ -246,6 +246,13 @@ function renderControls() {
   });
   ($('#control-numbers-row') as HTMLElement).classList.toggle('disabled', !settings.control);
   ($('#strict-row') as HTMLElement).classList.toggle('disabled', settings.antiBlunder === 'off');
+  document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((el) => {
+    const key = el.dataset.toggle as keyof Settings;
+    const on = key === 'antiBlunder' ? settings.antiBlunder !== 'off' : Boolean(settings[key]);
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
+  $('#anti-mode').textContent = settings.antiBlunder === 'block' ? 'block' : '';
   const userMoved = chess.history({ verbose: true }).some((m) => m.color === userColor);
   ($('#btn-takeback') as HTMLButtonElement).disabled = busy || !userMoved;
   ($('#btn-hint') as HTMLButtonElement).disabled = busy || gameOver() || !isUserTurn();
@@ -593,7 +600,38 @@ document.querySelectorAll<HTMLButtonElement>('[data-seg]').forEach((el) => {
   });
 });
 
-$('#btn-new').addEventListener('click', newGame);
+// Helper buttons in the top bar: one click toggles. Anti-blunder remembers its last mode.
+let lastAntiBlunder: 'warn' | 'block' = settings.antiBlunder === 'block' ? 'block' : 'warn';
+document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((el) => {
+  el.addEventListener('click', () => {
+    const key = el.dataset.toggle as keyof Settings;
+    if (key === 'antiBlunder') {
+      if (settings.antiBlunder !== 'off') lastAntiBlunder = settings.antiBlunder;
+      settings.antiBlunder = settings.antiBlunder === 'off' ? lastAntiBlunder : 'off';
+    } else {
+      (settings as Record<string, unknown>)[key] = !settings[key];
+    }
+    settingChanged(key);
+  });
+});
+
+// Popovers open under the button that invoked them, kept inside the viewport.
+document.querySelectorAll<HTMLElement>('.pop[popover]').forEach((pop) => {
+  pop.addEventListener('beforetoggle', (e) => {
+    if ((e as ToggleEvent).newState !== 'open') return;
+    const trigger = document.querySelector(`[popovertarget="${pop.id}"]`)!;
+    const anchor = (trigger.closest('.hgroup') ?? trigger).getBoundingClientRect();
+    const width = Math.min(320, innerWidth - 16);
+    pop.style.width = `${width}px`;
+    pop.style.top = `${anchor.bottom + 6}px`;
+    pop.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - width - 8))}px`;
+  });
+});
+
+$('#btn-new').addEventListener('click', () => {
+  $('#pop-new').hidePopover();
+  newGame();
+});
 $('#btn-takeback').addEventListener('click', takeback);
 $('#btn-hint').addEventListener('click', () => void hint());
 $('#btn-flip').addEventListener('click', () => {
