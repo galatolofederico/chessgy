@@ -1,0 +1,616 @@
+import './style.css';
+import { Chess, type Color, type Move } from 'chess.js';
+import { BoardView, type Arrow, type Dest, type Mark } from './board.ts';
+import { boardFromChess, controlMap, hangingPieces, sqName } from './attacks.ts';
+import { Engine, formatScore, toCp, winPct, type Job, type SearchResult } from './engine.ts';
+import {
+  PIECE_NAMES, VERDICT_GLYPH, moveSafety, nullMoveFen, sanOf, uciToMove, verdictFor, type Verdict,
+} from './helpers.ts';
+
+// ---- configuration ----------------------------------------------------------
+
+const ENGINE_URL = `${import.meta.env.BASE_URL}engine/stockfish-19-lite-single.js`;
+const ANALYSIS_DEPTH = 16;
+const THREAT_DEPTH = 12;
+const THREAT_MIN_GAIN = 150; // centipawns gained by the opponent if we passed
+
+/** Opponent strength. `random` is the chance of playing a random legal move. */
+const LEVELS = [
+  { skill: 0, depth: 1, time: 50, random: 0.3 },
+  { skill: 1, depth: 1, time: 80, random: 0.12 },
+  { skill: 3, depth: 2, time: 120, random: 0.04 },
+  { skill: 6, depth: 4, time: 200, random: 0 },
+  { skill: 9, depth: 6, time: 350, random: 0 },
+  { skill: 12, depth: 8, time: 500, random: 0 },
+  { skill: 16, depth: 11, time: 900, random: 0 },
+  { skill: 20, depth: 18, time: 2000, random: 0 },
+];
+
+type Settings = {
+  color: 'w' | 'b' | 'random';
+  level: number;
+  control: boolean;
+  controlNumbers: boolean;
+  hanging: boolean;
+  threats: boolean;
+  safeMoves: boolean;
+  evalBar: boolean;
+  feedback: boolean;
+  antiBlunder: 'off' | 'warn' | 'block';
+  strict: boolean;
+};
+
+const DEFAULTS: Settings = {
+  color: 'w', level: 3, control: false, controlNumbers: false, hanging: true, threats: false,
+  safeMoves: false, evalBar: false, feedback: true, antiBlunder: 'off', strict: false,
+};
+
+type PlyMeta = { san: string; verdict?: Verdict };
+type Assists = { hints: number; takebacks: number; saved: number };
+type SavedGame = { moves: string[]; meta: PlyMeta[]; userColor: Color; result: string | null; assists: Assists };
+
+// ---- state --------------------------------------------------------------------
+
+const settings: Settings = { ...DEFAULTS, ...loadJSON<Partial<Settings>>('chessgy.settings', {}) };
+const chess = new Chess();
+let userColor: Color = 'w';
+let meta: PlyMeta[] = [];
+let result: string | null = null; // set on resignation; other endings come from chess.js
+let assists: Assists = { hints: 0, takebacks: 0, saved: 0 };
+
+let epoch = 0; // bumped on every position change so stale async results are dropped
+let busy = false; // a move is being checked or awaits confirmation
+let hintStage = 0;
+let threat: Arrow | null = null;
+let refutation: Arrow | null = null;
+let currentEval: { fen: string; result: SearchResult } | null = null;
+
+const player = new Engine(ENGINE_URL);
+const analyst = new Engine(ENGINE_URL);
+/** Recent full-strength analyses by FEN, shared by the helpers. */
+const analyses = new Map<string, Job>();
+let threatJob: Job | null = null;
+let opponentJob: Job | null = null;
+
+// ---- DOM ------------------------------------------------------------------------
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+const board = new BoardView($('#board-wrap'), {
+  dests: (from) => dests(from),
+  onMove: (from, to) => void userMove(from, to),
+  onSelect: () => {},
+});
+
+// ---- persistence ----------------------------------------------------------------
+
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function save() {
+  localStorage.setItem('chessgy.settings', JSON.stringify(settings));
+  const g: SavedGame = { moves: chess.history(), meta, userColor, result, assists };
+  localStorage.setItem('chessgy.game', JSON.stringify(g));
+}
+
+function restore(): boolean {
+  const g = loadJSON<SavedGame | null>('chessgy.game', null);
+  if (!g || !Array.isArray(g.moves)) return false;
+  try {
+    for (const san of g.moves) chess.move(san);
+  } catch {
+    chess.reset();
+    return false;
+  }
+  meta = g.meta?.length === g.moves.length ? g.meta : g.moves.map((san) => ({ san }));
+  userColor = g.userColor === 'b' ? 'b' : 'w';
+  result = g.result ?? null;
+  assists = { hints: 0, takebacks: 0, saved: 0, ...(g.assists as Partial<Assists>) };
+  return true;
+}
+
+// ---- game helpers -----------------------------------------------------------------
+
+const isUserTurn = () => chess.turn() === userColor;
+const gameOver = () => result !== null || chess.isGameOver();
+
+function lastMove(): [string, string] | null {
+  const h = chess.history({ verbose: true });
+  const m = h[h.length - 1];
+  return m ? [m.from, m.to] : null;
+}
+
+function checkSquare(): string | null {
+  if (!chess.inCheck()) return null;
+  const b = boardFromChess(chess);
+  const i = b.findIndex((p) => p?.type === 'k' && p.color === chess.turn());
+  return i >= 0 ? sqName(i) : null;
+}
+
+function gameResultText(): string | null {
+  if (result) return result;
+  if (chess.isCheckmate()) return chess.turn() === userColor ? 'Checkmate. You lost.' : 'Checkmate. You won!';
+  if (chess.isStalemate()) return 'Draw by stalemate.';
+  if (chess.isThreefoldRepetition()) return 'Draw by threefold repetition.';
+  if (chess.isInsufficientMaterial()) return 'Draw by insufficient material.';
+  if (chess.isDraw()) return 'Draw by the fifty-move rule.';
+  return null;
+}
+
+/** Shared analysis of a position at full strength; reused by several helpers. */
+function analyse(fen: string): Promise<SearchResult> {
+  const cached = analyses.get(fen);
+  if (cached) return cached.promise;
+  const job = analyst.search(fen, `go depth ${ANALYSIS_DEPTH}`);
+  analyses.set(fen, job);
+  if (analyses.size > 16) analyses.delete(analyses.keys().next().value!);
+  return job.promise;
+}
+
+// ---- rendering --------------------------------------------------------------------
+
+function render(animate = false) {
+  board.setPosition(boardFromChess(chess), lastMove(), checkSquare(), animate);
+  renderHelpers();
+  renderMoves();
+  renderStatus();
+  renderEval();
+  renderControls();
+}
+
+function renderHelpers() {
+  const b = boardFromChess(chess);
+  board.setControl(settings.control ? controlMap(b) : null, settings.controlNumbers, userColor);
+
+  const marks: Mark[] = [];
+  if (settings.hanging && !gameOver())
+    for (const h of hangingPieces(b))
+      marks.push({ sq: sqName(h.sq), kind: h.color === userColor ? 'hang-own' : 'hang-opp' });
+  if (hintMark) marks.push({ sq: hintMark, kind: 'hint' });
+  board.setMarks(marks);
+
+  const arrows: Arrow[] = [];
+  if (settings.threats && threat && isUserTurn()) arrows.push(threat);
+  if (refutation) arrows.push(refutation);
+  if (hintArrow) arrows.push(hintArrow);
+  board.setArrows(arrows);
+}
+let hintMark: string | null = null;
+let hintArrow: Arrow | null = null;
+
+function renderMoves() {
+  const ol = $('#moves');
+  ol.textContent = '';
+  for (let i = 0; i < meta.length; i += 2) {
+    const li = document.createElement('li');
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = `${i / 2 + 1}.`;
+    li.append(num);
+    for (const m of meta.slice(i, i + 2)) {
+      const s = document.createElement('span');
+      s.className = `mv ${m.verdict ?? ''}`;
+      s.textContent = m.san;
+      if (m.verdict && VERDICT_GLYPH[m.verdict]) {
+        const g = document.createElement('sup');
+        g.textContent = VERDICT_GLYPH[m.verdict];
+        s.append(g);
+      }
+      li.append(s);
+    }
+    ol.append(li);
+  }
+  ol.scrollTop = ol.scrollHeight;
+}
+
+function renderStatus() {
+  const el = $('#status');
+  const over = gameResultText();
+  if (over) el.textContent = over;
+  else if (busy) el.textContent = 'Checking your move…';
+  else if (isUserTurn()) el.textContent = chess.inCheck() ? 'Your move: you are in check!' : 'Your move';
+  else el.textContent = 'Engine is thinking…';
+  el.className = `status ${over ? 'over' : isUserTurn() ? 'you' : 'them'}`;
+  $('#assists').textContent =
+    `Hints ${assists.hints} · Takebacks ${assists.takebacks} · Blunders stopped ${assists.saved}`;
+}
+
+function renderEval() {
+  const bar = $('#evalbar');
+  bar.classList.toggle('hidden', !settings.evalBar);
+  bar.classList.toggle('flipped', board.getOrientation() === 'b');
+  if (!currentEval || currentEval.fen !== chess.fen()) return;
+  const line = currentEval.result.lines[0];
+  if (!line) return;
+  const sign = chess.turn() === 'w' ? 1 : -1;
+  const whiteCp = sign * toCp(line.score);
+  const whiteScore = line.score.mate !== undefined ? { mate: sign * line.score.mate } : { cp: sign * (line.score.cp ?? 0) };
+  if (chess.isCheckmate()) whiteScore.mate = 0;
+  ($('#evalbar .fill') as HTMLElement).style.height = `${winPct(whiteCp)}%`;
+  $('#evalbar .evaltext').textContent = formatScore(whiteScore).replace('#-', '#');
+}
+
+function renderControls() {
+  document.querySelectorAll<HTMLInputElement>('input[data-setting]').forEach((el) => {
+    el.checked = Boolean(settings[el.dataset.setting as keyof Settings]);
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-seg]').forEach((el) => {
+    const key = el.dataset.seg as keyof Settings;
+    el.classList.toggle('active', String(settings[key]) === el.dataset.value);
+  });
+  ($('#control-numbers-row') as HTMLElement).classList.toggle('disabled', !settings.control);
+  ($('#strict-row') as HTMLElement).classList.toggle('disabled', settings.antiBlunder === 'off');
+  const userMoved = chess.history({ verbose: true }).some((m) => m.color === userColor);
+  ($('#btn-takeback') as HTMLButtonElement).disabled = busy || !userMoved;
+  ($('#btn-hint') as HTMLButtonElement).disabled = busy || gameOver() || !isUserTurn();
+  ($('#btn-resign') as HTMLButtonElement).disabled = gameOver() || chess.history().length < 2;
+}
+
+function setMessage(html: string, kind: 'info' | 'good' | 'warn' | 'bad' = 'info') {
+  const el = $('#message');
+  el.className = `message ${kind}`;
+  el.innerHTML = html;
+}
+
+// ---- user moves ---------------------------------------------------------------------
+
+function dests(from: string): Dest[] {
+  if (busy || gameOver() || !isUserTurn()) return [];
+  const moves = chess.moves({ square: from as Move['from'], verbose: true });
+  const seen = new Map<string, Dest>();
+  const fen = chess.fen();
+  for (const m of moves) {
+    if (seen.has(m.to) || (m.promotion && m.promotion !== 'q')) continue;
+    seen.set(m.to, { sq: m.to, safety: settings.safeMoves ? moveSafety(fen, m) : undefined });
+  }
+  return [...seen.values()];
+}
+
+type MoveEval = { verdict: Verdict; drop: number; bestSan: string; replyUci?: string; why: string };
+
+/** Compare a candidate move with the engine's best move in the same position. */
+async function evaluateMove(fen: string, uci: string): Promise<MoveEval | null> {
+  const best = await analyse(fen);
+  const bestLine = best.lines[0];
+  if (!best.bestmove || !bestLine) return null;
+  const bestSan = sanOf(fen, best.bestmove);
+  if (uci === best.bestmove) return { verdict: 'best', drop: 0, bestSan, replyUci: bestLine.pv[1], why: '' };
+
+  const r = await analyst.search(fen, `go depth ${ANALYSIS_DEPTH} searchmoves ${uci}`).promise;
+  const line = r.lines[0];
+  if (!line) return null;
+  const bestCp = toCp(bestLine.score), moveCp = toCp(line.score);
+  const drop = Math.max(0, winPct(bestCp) - winPct(moveCp));
+
+  let why: string;
+  const afterFen = (() => { const c = new Chess(fen); c.move(uciToMove(uci)); return c.fen(); })();
+  const reply = line.pv[1] ? sanOf(afterFen, line.pv[1]) : null;
+  if (line.score.mate !== undefined && line.score.mate < 0) why = `it allows mate in ${-line.score.mate}`;
+  else if (bestLine.score.mate !== undefined && bestLine.score.mate > 0) why = 'it misses a forced mate';
+  else why = `the evaluation goes from ${formatScore(bestLine.score)} to ${formatScore(line.score)}`;
+  if (reply) why += `. Watch out for <b>${reply}</b>`;
+  return { verdict: verdictFor(drop, false), drop, bestSan, replyUci: line.pv[1], why };
+}
+
+const VERDICT_TEXT: Record<Verdict, string> = {
+  best: 'Best move!', good: 'Good move.', inaccuracy: 'Inaccuracy.', mistake: 'Mistake.', blunder: 'Blunder!',
+};
+const VERDICT_KIND: Record<Verdict, 'good' | 'info' | 'warn' | 'bad'> = {
+  best: 'good', good: 'good', inaccuracy: 'info', mistake: 'warn', blunder: 'bad',
+};
+
+function feedbackMessage(ply: number, ev: MoveEval) {
+  const san = meta[ply]?.san ?? '';
+  const num = `${Math.floor(ply / 2) + 1}${ply % 2 ? '…' : '.'}`;
+  let text = `<b>${num} ${san}</b>: ${VERDICT_TEXT[ev.verdict]}`;
+  if (ev.verdict !== 'best' && ev.verdict !== 'good') text += ` Best was <b>${ev.bestSan}</b>.`;
+  setMessage(text, VERDICT_KIND[ev.verdict]);
+}
+
+function confirmBlunder(html: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    setMessage(
+      `${html}<div class="confirm"><button class="btn" id="cf-back">Take it back</button>` +
+        `<button class="btn ghost" id="cf-play">Play anyway</button></div>`,
+      'bad',
+    );
+    $('#cf-back').onclick = () => resolve(false);
+    $('#cf-play').onclick = () => resolve(true);
+  });
+}
+
+async function userMove(from: string, to: string) {
+  const candidates = chess.moves({ square: from as Move['from'], verbose: true }).filter((m) => m.to === to);
+  if (!candidates.length || busy) return render();
+  let move = candidates[0];
+  if (move.promotion) {
+    const piece = await board.askPromotion(userColor, to);
+    if (!piece) return render();
+    move = candidates.find((m) => m.promotion === piece) ?? move;
+  }
+  const uci = move.from + move.to + (move.promotion ?? '');
+  const fenBefore = chess.fen();
+  const myEpoch = epoch;
+  refutation = null;
+  hintMark = null;
+  hintArrow = null;
+  threatJob?.cancel();
+
+  if (settings.antiBlunder !== 'off') {
+    busy = true;
+    renderStatus();
+    renderControls();
+    const ev = await evaluateMove(fenBefore, uci);
+    if (epoch !== myEpoch) return;
+    const limit = settings.strict ? 20 : 30;
+    if (ev && ev.drop >= limit) {
+      refutation = ev.replyUci ? { from: ev.replyUci.slice(0, 2), to: ev.replyUci.slice(2, 4), kind: 'refute' } : null;
+      const label = ev.verdict === 'blunder' ? 'a blunder' : 'a mistake';
+      const head = `<b>${move.san}</b> would be ${label}: ${ev.why}.`;
+      if (settings.antiBlunder === 'block') {
+        busy = false;
+        assists.saved++;
+        setMessage(`${head} Try another move.`, 'bad');
+        save();
+        return render();
+      }
+      render(); // put the piece back while the user decides
+      busy = true;
+      renderStatus();
+      const play = await confirmBlunder(head);
+      busy = false;
+      if (epoch !== myEpoch) return;
+      if (!play) {
+        assists.saved++;
+        setMessage('Good call. Find a better move.', 'info');
+        save();
+        return render();
+      }
+      refutation = null;
+    }
+    busy = false;
+    commitUserMove(move, ev);
+  } else {
+    commitUserMove(move, null);
+    if (settings.feedback) {
+      const ply = meta.length - 1;
+      const e = epoch;
+      void evaluateMove(fenBefore, uci).then((ev) => {
+        if (!ev || !meta[ply] || meta[ply].san !== move.san || epoch < e) return;
+        meta[ply].verdict = ev.verdict;
+        save();
+        renderMoves();
+        if (epoch === e || epoch === e + 1) feedbackMessage(ply, ev);
+      });
+    }
+  }
+}
+
+function commitUserMove(move: Move, ev: MoveEval | null) {
+  chess.move({ from: move.from, to: move.to, promotion: move.promotion });
+  meta.push({ san: move.san, verdict: settings.feedback && ev ? ev.verdict : undefined });
+  if (settings.feedback && ev) feedbackMessage(meta.length - 1, ev);
+  else if (!settings.feedback) setMessage('');
+  positionChanged(false);
+}
+
+// ---- turn flow ------------------------------------------------------------------------
+
+function positionChanged(animate: boolean) {
+  epoch++;
+  hintStage = 0;
+  hintMark = null;
+  hintArrow = null;
+  threat = null;
+  threatJob?.cancel();
+  save();
+  render(animate);
+
+  const fen = chess.fen();
+  if (gameOver()) {
+    const text = gameResultText();
+    if (text) setMessage(text, chess.isCheckmate() && chess.turn() !== userColor ? 'good' : 'info');
+    return;
+  }
+  void analyse(fen).then((r) => {
+    if (r.cancelled || chess.fen() !== fen) return;
+    currentEval = { fen, result: r };
+    renderEval();
+  });
+  if (isUserTurn()) void findThreat();
+  else void engineMove();
+}
+
+async function engineMove() {
+  const e = epoch;
+  const fen = chess.fen();
+  const lvl = LEVELS[settings.level - 1] ?? LEVELS[2];
+  const started = performance.now();
+  let uci: string | null;
+  if (Math.random() < lvl.random) {
+    const moves = chess.moves({ verbose: true });
+    const m = moves[Math.floor(Math.random() * moves.length)];
+    uci = m.from + m.to + (m.promotion ?? '');
+  } else {
+    opponentJob = player.search(fen, `go depth ${lvl.depth} movetime ${lvl.time}`, {
+      options: { 'Skill Level': lvl.skill },
+    });
+    const r = await opponentJob.promise;
+    if (r.cancelled) return;
+    uci = r.bestmove;
+  }
+  const wait = 450 - (performance.now() - started);
+  if (wait > 0) await new Promise((res) => setTimeout(res, wait));
+  if (epoch !== e || !uci) return;
+  const m = chess.move(uciToMove(uci));
+  meta.push({ san: m.san });
+  positionChanged(true);
+}
+
+/** "What would the opponent play if it were their move again?" */
+async function findThreat() {
+  if (!settings.threats || chess.inCheck() || !isUserTurn() || gameOver()) return;
+  const e = epoch;
+  const fen = chess.fen();
+  const cur = await analyse(fen);
+  if (epoch !== e || cur.cancelled || !cur.lines[0]) return;
+  threatJob = analyst.search(nullMoveFen(fen), `go depth ${THREAT_DEPTH}`);
+  const r = await threatJob.promise;
+  if (epoch !== e || r.cancelled || !r.bestmove || !r.lines[0]) return;
+  const score = r.lines[0].score;
+  const gain = toCp(score) + toCp(cur.lines[0].score);
+  const isMate = score.mate !== undefined && score.mate > 0;
+  if (!isMate && gain < THREAT_MIN_GAIN) return;
+  threat = { from: r.bestmove.slice(0, 2), to: r.bestmove.slice(2, 4), kind: 'threat' };
+  renderHelpers();
+  const san = sanOf(nullMoveFen(fen), r.bestmove);
+  if (!busy && !$('#message .confirm'))
+    appendNote(`⚠ Threat: your opponent wants to play <b>${san}</b>${isMate ? ` (mate in ${score.mate})` : ''}.`);
+}
+
+function appendNote(html: string) {
+  const el = $('#message');
+  const note = document.createElement('div');
+  note.className = 'note';
+  note.innerHTML = html;
+  el.append(note);
+}
+
+// ---- actions --------------------------------------------------------------------------
+
+function newGame() {
+  epoch++;
+  opponentJob?.cancel();
+  threatJob?.cancel();
+  for (const job of analyses.values()) job.cancel();
+  analyses.clear();
+  currentEval = null;
+  busy = false;
+  chess.reset();
+  meta = [];
+  result = null;
+  refutation = null;
+  assists = { hints: 0, takebacks: 0, saved: 0 };
+  userColor = settings.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : settings.color;
+  board.setOrientation(userColor);
+  player.newGame();
+  analyst.newGame();
+  setMessage(userColor === 'w' ? 'You play White. Good luck!' : 'You play Black. Good luck!');
+  positionChanged(false);
+}
+
+function takeback() {
+  if (busy || !chess.history({ verbose: true }).some((m) => m.color === userColor)) return;
+  opponentJob?.cancel();
+  result = null;
+  do {
+    chess.undo();
+    meta.pop();
+  } while (chess.history().length && !isUserTurn());
+  assists.takebacks++;
+  refutation = null;
+  setMessage('Move taken back.');
+  positionChanged(false);
+}
+
+async function hint() {
+  if (busy || gameOver() || !isUserTurn()) return;
+  const e = epoch;
+  const fen = chess.fen();
+  const r = await analyse(fen);
+  if (epoch !== e || !r.bestmove) return;
+  const from = r.bestmove.slice(0, 2), to = r.bestmove.slice(2, 4);
+  hintStage = Math.min(hintStage + 1, 2);
+  assists.hints++;
+  if (hintStage === 1) {
+    const piece = chess.get(from as Move['from']);
+    hintMark = from;
+    setMessage(`Hint: look at your <b>${PIECE_NAMES[piece?.type ?? 'p']}</b> on <b>${from}</b>. Press Hint again to see the move.`);
+  } else {
+    hintMark = null;
+    hintArrow = { from, to, kind: 'hint' };
+    setMessage(`Hint: the engine's best move is <b>${sanOf(fen, r.bestmove)}</b>.`);
+  }
+  save();
+  renderHelpers();
+  renderStatus();
+}
+
+function resign() {
+  if (gameOver()) return;
+  opponentJob?.cancel();
+  result = 'You resigned.';
+  positionChanged(false);
+}
+
+async function copyPgn() {
+  const c = new Chess();
+  for (const m of chess.history()) c.move(m);
+  c.setHeader('Event', 'Casual game');
+  c.setHeader('Site', 'chessgy');
+  c.setHeader('Date', new Date().toISOString().slice(0, 10).replace(/-/g, '.'));
+  c.setHeader('White', userColor === 'w' ? 'You' : `Stockfish level ${settings.level}`);
+  c.setHeader('Black', userColor === 'b' ? 'You' : `Stockfish level ${settings.level}`);
+  try {
+    await navigator.clipboard.writeText(c.pgn());
+    setMessage('PGN copied to the clipboard.', 'good');
+  } catch {
+    setMessage(`<pre class="pgn">${c.pgn()}</pre>`);
+  }
+}
+
+// ---- wiring --------------------------------------------------------------------------
+
+function settingChanged(key: keyof Settings) {
+  save();
+  renderControls();
+  renderHelpers();
+  if (key === 'evalBar') renderEval();
+  if (key === 'threats' && settings.threats) void findThreat();
+  if (key === 'safeMoves') board.deselect();
+}
+
+document.querySelectorAll<HTMLInputElement>('input[data-setting]').forEach((el) => {
+  el.addEventListener('change', () => {
+    const key = el.dataset.setting as keyof Settings;
+    (settings as Record<string, unknown>)[key] = el.checked;
+    settingChanged(key);
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>('[data-seg]').forEach((el) => {
+  el.addEventListener('click', () => {
+    const key = el.dataset.seg as keyof Settings;
+    const v = el.dataset.value!;
+    (settings as Record<string, unknown>)[key] = key === 'level' ? Number(v) : v;
+    settingChanged(key);
+  });
+});
+
+$('#btn-new').addEventListener('click', newGame);
+$('#btn-takeback').addEventListener('click', takeback);
+$('#btn-hint').addEventListener('click', () => void hint());
+$('#btn-flip').addEventListener('click', () => {
+  board.setOrientation(board.getOrientation() === 'w' ? 'b' : 'w');
+  renderHelpers();
+  renderEval();
+});
+$('#btn-resign').addEventListener('click', resign);
+$('#btn-pgn').addEventListener('click', () => void copyPgn());
+
+// ---- start ------------------------------------------------------------------------------
+
+if (restore()) {
+  board.setOrientation(userColor);
+  setMessage('Welcome back. Your game was restored.');
+  epoch++;
+  positionChanged(false);
+} else {
+  newGame();
+}

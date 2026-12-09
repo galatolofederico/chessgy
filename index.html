@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Play chess against Stockfish in your browser, with training helpers: square control, hanging pieces, threats and anti-blunder." />
+    <link rel="icon" href="./pieces/wN.svg" type="image/svg+xml" />
+    <title>chessgy: chess with training wheels</title>
+  </head>
+  <body>
+    <header class="top">
+      <span class="logo">chessgy</span>
+      <span class="tagline">chess with training wheels</span>
+    </header>
+
+    <main class="layout">
+      <section class="board-area">
+        <div id="evalbar" class="evalbar hidden"><div class="fill"></div><span class="evaltext"></span></div>
+        <div id="board-wrap"></div>
+      </section>
+
+      <aside class="panel">
+        <div class="card">
+          <div id="status" class="status"></div>
+          <div id="message" class="message"></div>
+          <div class="actions">
+            <button class="btn" id="btn-hint" title="First shows which piece to move, then the move">Hint</button>
+            <button class="btn" id="btn-takeback">Takeback</button>
+            <button class="btn" id="btn-flip" title="Flip the board">Flip</button>
+            <button class="btn" id="btn-resign">Resign</button>
+          </div>
+          <ol id="moves" class="moves"></ol>
+          <div class="footer-row">
+            <span id="assists" class="assists"></span>
+            <button class="link" id="btn-pgn">Copy PGN</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>New game</h3>
+          <div class="row">
+            <span class="label">Play as</span>
+            <div class="seg">
+              <button data-seg="color" data-value="w">White</button>
+              <button data-seg="color" data-value="random">Random</button>
+              <button data-seg="color" data-value="b">Black</button>
+            </div>
+          </div>
+          <div class="row">
+            <span class="label">Level</span>
+            <div class="seg levels">
+              <button data-seg="level" data-value="1">1</button>
+              <button data-seg="level" data-value="2">2</button>
+              <button data-seg="level" data-value="3">3</button>
+              <button data-seg="level" data-value="4">4</button>
+              <button data-seg="level" data-value="5">5</button>
+              <button data-seg="level" data-value="6">6</button>
+              <button data-seg="level" data-value="7">7</button>
+              <button data-seg="level" data-value="8">8</button>
+            </div>
+          </div>
+          <button class="btn primary wide" id="btn-new">New game</button>
+        </div>
+
+        <div class="card helpers">
+          <h3>Helpers</h3>
+
+          <label class="toggle">
+            <input type="checkbox" data-setting="control" />
+            <span class="switch"></span>
+            <span class="text"><b>Square control</b><small>Green squares are yours, red are your opponent's, yellow are contested.</small></span>
+          </label>
+          <label class="toggle sub" id="control-numbers-row">
+            <input type="checkbox" data-setting="controlNumbers" />
+            <span class="switch"></span>
+            <span class="text"><b>Show counts</b><small>How many of your pieces and theirs attack each square.</small></span>
+          </label>
+
+          <label class="toggle">
+            <input type="checkbox" data-setting="hanging" />
+            <span class="switch"></span>
+            <span class="text"><b>Hanging pieces</b><small>Red ring: your piece can be won. Green ring: you can win theirs.</small></span>
+          </label>
+
+          <label class="toggle">
+            <input type="checkbox" data-setting="threats" />
+            <span class="switch"></span>
+            <span class="text"><b>Threat detector</b><small>Shows what your opponent would play if it were their move again.</small></span>
+          </label>
+
+          <label class="toggle">
+            <input type="checkbox" data-setting="safeMoves" />
+            <span class="switch"></span>
+            <span class="text"><b>Safe-move colors</b><small>When you pick up a piece, its target squares turn green (safe), yellow (even trade) or red (loses material).</small></span>
+          </label>
+
+          <div class="toggle-block">
+            <div class="text"><b>Anti-blunder</b><small>Checks every move with the engine before it is played.</small></div>
+            <div class="seg">
+              <button data-seg="antiBlunder" data-value="off">Off</button>
+              <button data-seg="antiBlunder" data-value="warn">Warn</button>
+              <button data-seg="antiBlunder" data-value="block">Block</button>
+            </div>
+          </div>
+          <label class="toggle sub" id="strict-row">
+            <input type="checkbox" data-setting="strict" />
+            <span class="switch"></span>
+            <span class="text"><b>Catch mistakes too</b><small>Not only blunders.</small></span>
+          </label>
+
+          <label class="toggle">
+            <input type="checkbox" data-setting="feedback" />
+            <span class="switch"></span>
+            <span class="text"><b>Move feedback</b><small>Rates each of your moves and names the best one.</small></span>
+          </label>
+
+          <label class="toggle">
+            <input type="checkbox" data-setting="evalBar" />
+            <span class="switch"></span>
+            <span class="text"><b>Evaluation bar</b><small>Who is better, according to the engine.</small></span>
+          </label>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="foot">
+      Free software under the GPL-3.0. Engine: Stockfish 19 (stockfish.js). Rules: chess.js. Pieces: Colin M.L. Burnett.
+      Everything runs in your browser.
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
