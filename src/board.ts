@@ -7,6 +7,16 @@ import type { Safety } from './helpers.ts';
 export type Dest = { sq: string; safety?: Safety };
 export type Mark = { sq: string; kind: 'hang-own' | 'hang-opp' | 'hint' };
 export type Arrow = { from: string; to: string; kind: 'threat' | 'hint' | 'refute' | 'best' };
+/** A user drawing made with the right mouse button: an arrow, or a circle when from === to. */
+type Brush = 'green' | 'red' | 'blue' | 'yellow';
+type Shape = { from: string; to: string; brush: Brush };
+
+/** Modifier keys pick the brush, as on lichess. */
+function brushOf(e: MouseEvent): Brush {
+  const mod = e.shiftKey || e.ctrlKey;
+  const alt = e.altKey || e.metaKey || e.getModifierState?.('AltGraph');
+  return (['green', 'red', 'blue', 'yellow'] as const)[(mod ? 1 : 0) + (alt ? 2 : 0)];
+}
 
 export type BoardHandlers = {
   /** Legal destinations for the piece on `from`, or [] if it may not move. */
@@ -52,6 +62,8 @@ export class BoardView {
   private check: string | null = null;
   private arrows: Arrow[] = [];
   private marks: Mark[] = [];
+  private shapes: Shape[] = [];
+  private drawing: { from: string; to: string | null; brush: Brush } | null = null;
   private control: { map: Control[]; tones: (Tone | null)[]; numbers: boolean; me: Color } | null = null;
 
   constructor(parent: HTMLElement, private h: BoardHandlers) {
@@ -116,6 +128,7 @@ export class BoardView {
     this.orientation = c;
     this.el.classList.toggle('flipped', c === 'b');
     this.setPosition(this.board, this.lastMove, this.check);
+    this.drawArrows();
   }
 
   getOrientation(): Color {
@@ -124,6 +137,12 @@ export class BoardView {
 
   /** Redraw pieces. `animate` slides the piece that made `lastMove`. */
   setPosition(board: Board, lastMove: [string, string] | null, check: string | null, animate = false) {
+    // Drawings belong to a position: drop them once a move changes it.
+    const changed = board.some((p, i) => p?.type !== this.board[i]?.type || p?.color !== this.board[i]?.color);
+    if (changed && this.shapes.length) {
+      this.shapes = [];
+      this.drawArrows();
+    }
     this.board = board;
     this.lastMove = lastMove;
     this.check = check;
@@ -251,41 +270,109 @@ export class BoardView {
     }
   }
 
-  private drawArrows() {
-    const ns = 'http://www.w3.org/2000/svg';
-    this.svg.textContent = '';
-    // Each arrow is a single closed polygon (shaft + head) so the translucent
-    // fill never overlaps itself and the head always matches the shaft.
+  /**
+   * One arrow as a single closed polygon (shaft + head) so the translucent
+   * fill never overlaps itself and the head always matches the shaft.
+   */
+  private arrowPolygon(from: string, to: string, cls: string, startGap: number): SVGPolygonElement | null {
     const shaft = 0.085; // half-width of the shaft
     const head = 0.24; // half-width of the head
     const headLen = 0.36;
-    const startGap = 0.28; // keep the tail clear of the moving piece
     const tipGap = 0.08;
+    const [x1, y1] = this.xy(from);
+    const [x2, y2] = this.xy(to);
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (!len) return null;
+    const ux = dx / len, uy = dy / len; // along the arrow
+    const nx = -uy, ny = ux; // perpendicular
+    const sx = x1 + 0.5 + ux * startGap, sy = y1 + 0.5 + uy * startGap;
+    const tx = x2 + 0.5 - ux * tipGap, ty = y2 + 0.5 - uy * tipGap;
+    const bx = tx - ux * headLen, by = ty - uy * headLen; // head base
+    const pt = (x: number, y: number) => `${x.toFixed(3)},${y.toFixed(3)}`;
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    poly.setAttribute('points', [
+      pt(sx + nx * shaft, sy + ny * shaft),
+      pt(bx + nx * shaft, by + ny * shaft),
+      pt(bx + nx * head, by + ny * head),
+      pt(tx, ty),
+      pt(bx - nx * head, by - ny * head),
+      pt(bx - nx * shaft, by - ny * shaft),
+      pt(sx - nx * shaft, sy - ny * shaft),
+    ].join(' '));
+    poly.setAttribute('class', cls);
+    return poly;
+  }
+
+  private drawArrows() {
+    this.svg.textContent = '';
+    // Keep the tail of helper arrows clear of the moving piece.
     for (const a of this.arrows) {
-      const [x1, y1] = this.xy(a.from);
-      const [x2, y2] = this.xy(a.to);
-      const dx = x2 - x1, dy = y2 - y1;
-      const len = Math.hypot(dx, dy);
-      if (!len) continue;
-      const ux = dx / len, uy = dy / len; // along the arrow
-      const nx = -uy, ny = ux; // perpendicular
-      const sx = x1 + 0.5 + ux * startGap, sy = y1 + 0.5 + uy * startGap;
-      const tx = x2 + 0.5 - ux * tipGap, ty = y2 + 0.5 - uy * tipGap;
-      const bx = tx - ux * headLen, by = ty - uy * headLen; // head base
-      const pt = (x: number, y: number) => `${x.toFixed(3)},${y.toFixed(3)}`;
-      const poly = document.createElementNS(ns, 'polygon');
-      poly.setAttribute('points', [
-        pt(sx + nx * shaft, sy + ny * shaft),
-        pt(bx + nx * shaft, by + ny * shaft),
-        pt(bx + nx * head, by + ny * head),
-        pt(tx, ty),
-        pt(bx - nx * head, by - ny * head),
-        pt(bx - nx * shaft, by - ny * shaft),
-        pt(sx - nx * shaft, sy - ny * shaft),
-      ].join(' '));
-      poly.setAttribute('class', `arrow-${a.kind}`);
-      this.svg.append(poly);
+      const poly = this.arrowPolygon(a.from, a.to, `arrow-${a.kind}`, 0.28);
+      if (poly) this.svg.append(poly);
     }
+    const shapes = [...this.shapes];
+    const d = this.drawing;
+    if (d?.to) shapes.push({ from: d.from, to: d.to, brush: d.brush });
+    shapes.forEach((s, i) => {
+      const pending = i === this.shapes.length; // the one still being drawn
+      const cls = `shape shape-${s.brush}${pending ? ' pending' : ''}`;
+      if (s.from === s.to) {
+        const [x, y] = this.xy(s.from);
+        const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        c.setAttribute('cx', `${x + 0.5}`);
+        c.setAttribute('cy', `${y + 0.5}`);
+        c.setAttribute('r', '0.46875');
+        c.setAttribute('class', cls);
+        this.svg.append(c);
+      } else {
+        const poly = this.arrowPolygon(s.from, s.to, cls, 0);
+        if (poly) this.svg.append(poly);
+      }
+    });
+  }
+
+  // ---- drawings (right mouse button) ---------------------------------------
+
+  private startDrawing(e: PointerEvent) {
+    const sq = this.squareAt(e.clientX, e.clientY);
+    if (!sq) return;
+    e.preventDefault();
+    // Drawing cancels any piece selection, as on lichess.
+    if (this.selected) this.select(null);
+    this.drawing = { from: sq, to: sq, brush: brushOf(e) };
+    this.drawArrows();
+  }
+
+  private moveDrawing(e: PointerEvent) {
+    const d = this.drawing;
+    if (!d) return;
+    const sq = this.squareAt(e.clientX, e.clientY);
+    const brush = brushOf(e);
+    if (sq === d.to && brush === d.brush) return;
+    d.to = sq;
+    d.brush = brush;
+    this.drawArrows();
+  }
+
+  private endDrawing() {
+    const d = this.drawing;
+    if (!d) return;
+    this.drawing = null;
+    if (d.to) {
+      // Drawing the same shape again removes it; a new brush recolors it.
+      const i = this.shapes.findIndex((s) => s.from === d.from && s.to === d.to);
+      const same = i >= 0 && this.shapes[i].brush === d.brush;
+      if (i >= 0) this.shapes.splice(i, 1);
+      if (!same) this.shapes.push({ from: d.from, to: d.to, brush: d.brush });
+    }
+    this.drawArrows();
+  }
+
+  private clearShapes() {
+    if (!this.shapes.length) return;
+    this.shapes = [];
+    this.drawArrows();
   }
 
   // ---- input --------------------------------------------------------------
@@ -298,7 +385,13 @@ export class BoardView {
   }
 
   private pointerDown(e: PointerEvent) {
+    if (e.button === 2) {
+      this.startDrawing(e);
+      return;
+    }
     if (e.button !== 0) return;
+    // A left click wipes the drawings.
+    this.clearShapes();
     const sq = this.squareAt(e.clientX, e.clientY);
     if (!sq) return;
     if (this.selected && this.currentDests.some((d) => d.sq === sq)) {
@@ -320,6 +413,7 @@ export class BoardView {
   }
 
   private pointerMove(e: PointerEvent) {
+    this.moveDrawing(e);
     const d = this.drag;
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
@@ -331,6 +425,10 @@ export class BoardView {
   }
 
   private pointerUp(e: PointerEvent) {
+    if (e.button === 2) {
+      this.endDrawing();
+      return;
+    }
     const d = this.drag;
     if (!d) return;
     this.drag = null;

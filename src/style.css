@@ -207,6 +207,14 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 polygon.arrow-threat { fill: #d93b35; stroke: #d93b35; }
 polygon.arrow-refute { fill: #d93b35; stroke: #d93b35; opacity: 0.5; }
 polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
+/* Right-click drawings, in lichess's brushes. */
+.arrows .shape { opacity: 0.6; }
+.arrows .shape.pending { opacity: 0.45; }
+.arrows circle.shape { fill: none; stroke-width: 0.0625; }
+.shape-green { fill: #15781b; stroke: #15781b; }
+.shape-red { fill: #882020; stroke: #882020; }
+.shape-blue { fill: #003088; stroke: #003088; }
+.shape-yellow { fill: #e68f00; stroke: #e68f00; }
 
 .promo { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.45); }
 .promo.hidden { display: none; }
