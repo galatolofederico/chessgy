@@ -235,11 +235,8 @@ export class BoardView {
         const theirs = this.control.me === 'w' ? ctl.b : ctl.w;
         const diff = mine - theirs;
         if (mine === 0 && theirs === 0) t.style.background = '';
-        else if (diff === 0) t.style.background = 'rgba(235, 190, 40, 0.28)';
-        else {
-          const a = Math.min(0.2 + 0.12 * (Math.abs(diff) - 1), 0.56);
-          t.style.background = diff > 0 ? `rgba(30, 170, 80, ${a})` : `rgba(220, 50, 40, ${a})`;
-        }
+        else if (diff === 0) t.style.background = 'rgba(235, 190, 40, 0.32)';
+        else t.style.background = diff > 0 ? 'rgba(30, 170, 80, 0.36)' : 'rgba(220, 50, 40, 0.36)';
         l.innerHTML = this.control.numbers && (mine || theirs)
           ? `<div class="badges">${mine ? `<span class="me">${mine}</span>` : ''}${theirs ? `<span class="op">${theirs}</span>` : ''}</div>`
           : '';
