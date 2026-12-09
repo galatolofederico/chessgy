@@ -85,6 +85,16 @@ test('moveSafety: classifies safe, trading and losing moves', () => {
   assert.equal(moveSafety(fen, m('Ba6')), 'bad');
 });
 
+test('moveSafety: a piece that was already hanging does not taint every move', () => {
+  // White's bishop on d3 hangs to Qd2 whatever the queen on c6 does.
+  const fen = 'rr4k1/p4p2/2Q1p1p1/3p3p/3b1P2/3B2P1/PP1q1P1P/1R3RK1 w - - 0 22';
+  const c = new Chess(fen);
+  const m = (san: string) => c.moves({ verbose: true }).find((x) => x.san === san)!;
+  assert.equal(moveSafety(fen, m('Qa6')), 'good');
+  assert.equal(moveSafety(fen, m('Qc3')), 'bad'); // ...Bxc3
+  assert.equal(moveSafety(fen, m('Qxd5')), 'bad'); // ...exd5
+});
+
 test('nullMoveFen flips the side to move and clears en passant', () => {
   assert.equal(
     nullMoveFen('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2'),

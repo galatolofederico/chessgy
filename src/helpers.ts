@@ -7,9 +7,12 @@ export type Safety = 'good' | 'equal' | 'bad';
 
 /**
  * Static estimate of whether a move keeps material: compares what it captures
- * with the most the opponent can then win by capturing any of our pieces.
+ * with the most the opponent can then win by capturing our pieces. Threats
+ * that already stood before the move (a piece left hanging as before) do not
+ * count against it: only the moved piece and pieces it newly exposes do.
  */
 export function moveSafety(fen: string, m: Move): Safety {
+  const before = boardFromChess(new Chess(fen));
   const after = new Chess(fen);
   after.move({ from: m.from, to: m.to, promotion: m.promotion });
   if (after.isCheckmate()) return 'good';
@@ -27,6 +30,7 @@ export function moveSafety(fen: string, m: Move): Safety {
     const s = see(b, sq, them);
     if (s === null) continue;
     if (sq === dest) destSee = s;
+    else if (before[sq]?.type === p.type && before[sq]?.color === me && s <= (see(before, sq, them) ?? -Infinity)) continue;
     risk = Math.max(risk, s);
   }
   const net = gain - risk;
