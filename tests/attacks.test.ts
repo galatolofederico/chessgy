@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { boardFromChess, controlMap, hangingPieces, pins, see, sqIdx, sqName } from '../src/attacks.ts';
+import { boardFromChess, controlMap, hangingPieces, pins, safetyMap, see, sqIdx, sqName } from '../src/attacks.ts';
 import { moveSafety, nullMoveFen } from '../src/helpers.ts';
 
 const B = (fen: string) => boardFromChess(new Chess(fen));
@@ -90,4 +90,20 @@ test('nullMoveFen flips the side to move and clears en passant', () => {
     nullMoveFen('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2'),
     'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2',
   );
+});
+
+test('safety: a square covered by an enemy pawn is bad for my pieces', () => {
+  // Four white pieces bear on e4, but a knight landing there is lost to ...dxe4.
+  const b = B('r2qkb1r/1p1bpp1p/n1p3p1/p2pP3/3P4/2NB1PN1/PPP3PP/R2QK2R w KQkq - 0 11');
+  const s = safetyMap(b, 'w');
+  assert.equal(s[sqIdx('e4')], 'bad');
+  assert.equal(s[sqIdx('e2')], 'good'); // nothing of black's reaches it
+  assert.equal(s[sqIdx('f5')], 'bad'); // bishop and knight cover it, the g6 pawn takes
+});
+
+test('safety: starting position', () => {
+  const s = safetyMap(B(new Chess().fen()), 'w');
+  assert.equal(s[sqIdx('e3')], 'good'); // a pawn can step there
+  assert.equal(s[sqIdx('e6')], 'bad'); // black can step there, white cannot reach it
+  assert.equal(s[sqIdx('e4')], null); // a pawn push alone does not count as bearing on it
 });

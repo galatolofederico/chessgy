@@ -1,7 +1,7 @@
 import './style.css';
 import { Chess, type Color, type Move } from 'chess.js';
 import { BoardView, type Arrow, type Dest, type Mark } from './board.ts';
-import { boardFromChess, controlMap, hangingPieces, sqName } from './attacks.ts';
+import { boardFromChess, controlMap, hangingPieces, safetyMap, sqName } from './attacks.ts';
 import { Engine, formatScore, toCp, winPct, type Job, type SearchResult } from './engine.ts';
 import {
   PIECE_NAMES, VERDICT_GLYPH, moveSafety, nullMoveFen, sanOf, uciToMove, verdictFor, type Verdict,
@@ -185,7 +185,10 @@ function render(animate = false) {
 function renderHelpers(pos = shown()) {
   const live = viewPly === null;
   const b = boardFromChess(pos);
-  board.setControl(settings.control ? controlMap(b) : null, settings.controlNumbers, userColor);
+  if (settings.control) {
+    const counts = controlMap(b);
+    board.setControl(counts, safetyMap(b, userColor, counts), settings.controlNumbers, userColor);
+  } else board.setControl(null);
 
   const marks: Mark[] = [];
   if (settings.hanging && !(live ? gameOver() : pos.isGameOver()))

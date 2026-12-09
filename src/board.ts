@@ -1,6 +1,6 @@
 // DOM board: squares, pieces, overlays, arrows, click and drag input.
 import type { Color } from 'chess.js';
-import type { Board, Control } from './attacks.ts';
+import type { Board, Control, Tone } from './attacks.ts';
 import { sqIdx, sqName } from './attacks.ts';
 import type { Safety } from './helpers.ts';
 
@@ -14,6 +14,13 @@ export type BoardHandlers = {
   onMove(from: string, to: string): void;
   /** Called when a piece is picked up or the selection changes. */
   onSelect?(from: string | null): void;
+};
+
+const TONE_BG: Record<Tone | 'none', string> = {
+  good: 'rgba(30, 170, 80, 0.36)',
+  equal: 'rgba(235, 190, 40, 0.32)',
+  bad: 'rgba(220, 50, 40, 0.36)',
+  none: '',
 };
 
 const ASSET = (p: { type: string; color: string }) =>
@@ -45,7 +52,7 @@ export class BoardView {
   private check: string | null = null;
   private arrows: Arrow[] = [];
   private marks: Mark[] = [];
-  private control: { map: Control[]; numbers: boolean; me: Color } | null = null;
+  private control: { map: Control[]; tones: (Tone | null)[]; numbers: boolean; me: Color } | null = null;
 
   constructor(parent: HTMLElement, private h: BoardHandlers) {
     this.el = document.createElement('div');
@@ -148,8 +155,8 @@ export class BoardView {
     this.drawSquares();
   }
 
-  setControl(map: Control[] | null, numbers = false, me: Color = 'w') {
-    this.control = map ? { map, numbers, me } : null;
+  setControl(map: Control[] | null, tones: (Tone | null)[] = [], numbers = false, me: Color = 'w') {
+    this.control = map ? { map, tones, numbers, me } : null;
     this.drawSquares();
   }
 
@@ -233,10 +240,7 @@ export class BoardView {
         const ctl = this.control.map[i];
         const mine = this.control.me === 'w' ? ctl.w : ctl.b;
         const theirs = this.control.me === 'w' ? ctl.b : ctl.w;
-        const diff = mine - theirs;
-        if (mine === 0 && theirs === 0) t.style.background = '';
-        else if (diff === 0) t.style.background = 'rgba(235, 190, 40, 0.32)';
-        else t.style.background = diff > 0 ? 'rgba(30, 170, 80, 0.36)' : 'rgba(220, 50, 40, 0.36)';
+        t.style.background = TONE_BG[this.control.tones[i] ?? 'none'];
         l.innerHTML = this.control.numbers && (mine || theirs)
           ? `<div class="badges">${mine ? `<span class="me">${mine}</span>` : ''}${theirs ? `<span class="op">${theirs}</span>` : ''}</div>`
           : '';

@@ -211,3 +211,75 @@ export function hangingPieces(b: Board): Hanging[] {
   }
   return res;
 }
+
+/** How a square looks to one side: safe for its pieces, an even trade, or a loss. */
+export type Tone = 'good' | 'equal' | 'bad';
+const RANK: Record<Tone, number> = { bad: 0, equal: 1, good: 2 };
+const INVERT: Record<Tone, Tone> = { good: 'bad', equal: 'equal', bad: 'good' };
+
+/**
+ * Pieces of `color` that could move to the empty square `to` (kings excluded:
+ * they never step onto attacked squares). Pawns only by pushing.
+ */
+function movers(b: Board, to: number, color: Color, pinned: Map<number, Dir>): number[] {
+  const ok = (from: number) => {
+    const d = pinned.get(from);
+    return !d || onLine(from, to, d);
+  };
+  const res = attackers(b, to, color).filter((s) => b[s]!.type !== 'p' && b[s]!.type !== 'k' && ok(s));
+  const step = color === 'w' ? -8 : 8;
+  const one = to + step;
+  const isPawn = (s: number) => s >= 0 && s < 64 && b[s]?.type === 'p' && b[s]!.color === color;
+  if (isPawn(one)) {
+    if (ok(one)) res.push(one);
+  } else if (!b[one] && (to >> 3) === (color === 'w' ? 3 : 4) && isPawn(one + step) && ok(one + step)) {
+    res.push(one + step);
+  }
+  return res;
+}
+
+/** Can `side` have a piece on `to` without losing material? undefined if it cannot get one there. */
+function landing(b: Board, to: number, side: Color, pinned: Map<number, Dir>): Tone | undefined {
+  const p = b[to];
+  const tone = (net: number): Tone => (net > 0 ? 'good' : net === 0 ? 'equal' : 'bad');
+  if (p && p.color === side) {
+    // Already there: is it safe where it stands?
+    const s = see(b, to, opp(side));
+    return s === null || s < 0 ? 'good' : s === 0 ? 'equal' : 'bad';
+  }
+  if (p) {
+    const s = see(b, to, side);
+    return s === null ? undefined : tone(s);
+  }
+  let best: Tone | undefined;
+  for (const from of movers(b, to, side, pinned)) {
+    const tmp = b.slice();
+    tmp[to] = tmp[from];
+    tmp[from] = null;
+    const s = see(tmp, to, opp(side)); // what the opponent nets by taking it
+    const t: Tone = s === null || s < 0 ? 'good' : s === 0 ? 'equal' : 'bad';
+    if (best === undefined || RANK[t] > RANK[best]) best = t;
+  }
+  return best;
+}
+
+/**
+ * Square safety from `me`'s point of view. A square is judged by whether one of
+ * my pieces could stand on it without losing material; where none of mine can
+ * get there, by whether the opponent's could (a square they cannot use is mine).
+ * Squares neither side can reach fall back to counting attackers; squares no
+ * piece bears on are null.
+ */
+export function safetyMap(b: Board, me: Color, counts: Control[] = controlMap(b)): (Tone | null)[] {
+  const them = opp(me);
+  const pinned = { w: pins(b, 'w'), b: pins(b, 'b') };
+  return counts.map((c, sq) => {
+    const mine = c[me], theirs = c[them];
+    if (mine === 0 && theirs === 0) return null;
+    const t = landing(b, sq, me, pinned[me]);
+    if (t) return t;
+    const u = landing(b, sq, them, pinned[them]);
+    if (u) return INVERT[u];
+    return mine > theirs ? 'good' : mine < theirs ? 'bad' : 'equal';
+  });
+}

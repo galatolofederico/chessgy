@@ -12,7 +12,7 @@
       <span class="logo" title="chess with training wheels">chessgy</span>
       <nav class="helperbar" aria-label="Helpers">
         <div class="hgroup has-more">
-          <button class="hbtn" data-toggle="control" title="Square control: green squares are yours, red are your opponent's, yellow are contested." aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/><path d="M3 3h9v9H3z" fill="currentColor" stroke="none" opacity=".5"/></svg><span>Control</span></button><button class="hmore" popovertarget="pop-control" aria-label="Control options" title="Control options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+          <button class="hbtn" data-toggle="control" title="Square control: green squares are safe for your pieces, red ones would lose material, yellow ones mean an even trade." aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/><path d="M3 3h9v9H3z" fill="currentColor" stroke="none" opacity=".5"/></svg><span>Control</span></button><button class="hmore" popovertarget="pop-control" aria-label="Control options" title="Control options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
         </div>
         <div class="hgroup">
           <button class="hbtn" data-toggle="hanging" title="Hanging pieces. Red ring: your piece can be won. Green ring: you can win theirs." aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Hanging</span></button>
@@ -95,7 +95,7 @@
     </div>
 
     <div id="pop-control" class="pop" popover>
-      <p class="pop-desc">Green squares are yours, red are your opponent's, yellow are contested.</p>
+      <p class="pop-desc">Green: a piece of yours can stand there safely, or your opponent's cannot. Red: yours would be lost. Yellow: an even trade.</p>
       <label class="toggle" id="control-numbers-row">
         <input type="checkbox" data-setting="controlNumbers" />
         <span class="switch"></span>
