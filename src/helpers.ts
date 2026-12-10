@@ -1,6 +1,6 @@
 // Training-helper logic that sits between the rules (chess.js), the static
 // analysis (attacks.ts) and the engine.
-import { Chess, type Move, type Square } from 'chess.js';
+import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js';
 import { VALUES, boardFromChess, opp, see, sqIdx } from './attacks.ts';
 
 export type Safety = 'good' | 'equal' | 'bad';
@@ -128,3 +128,25 @@ export function premoveDests(pos: Chess, from: string): string[] {
   return out;
 }
 
+const MATERIAL_ORDER: PieceSymbol[] = ['q', 'r', 'b', 'n', 'p'];
+
+/**
+ * The material imbalance, as lichess shows it: for each side, the pieces it is
+ * up (captures that the other side has not matched, promotions included) and
+ * its lead in points, 0 when it is not ahead.
+ */
+export function materialDiff(pos: Chess): Record<Color, { pieces: PieceSymbol[]; score: number }> {
+  const diff: Partial<Record<PieceSymbol, number>> = {};
+  for (const row of pos.board())
+    for (const p of row) if (p && p.type !== 'k') diff[p.type] = (diff[p.type] ?? 0) + (p.color === 'w' ? 1 : -1);
+  const out = { w: { pieces: [] as PieceSymbol[], score: 0 }, b: { pieces: [] as PieceSymbol[], score: 0 } };
+  let score = 0;
+  for (const t of MATERIAL_ORDER) {
+    const d = diff[t] ?? 0;
+    score += d * VALUES[t];
+    for (let i = 0; i < Math.abs(d); i++) out[d > 0 ? 'w' : 'b'].pieces.push(t);
+  }
+  if (score > 0) out.w.score = score;
+  else out.b.score = -score;
+  return out;
+}

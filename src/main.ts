@@ -4,7 +4,7 @@ import { ASSET, BoardView, type Arrow, type Dest, type Mark } from './board.ts';
 import { boardFromChess, controlMap, hangingPieces, safetyMap, sqName } from './attacks.ts';
 import { Engine, formatScore, toCp, winPct, type Job, type SearchResult } from './engine.ts';
 import {
-  PIECE_NAMES, VERDICT_GLYPH, moveSafety, nullMoveFen, premoveDests, sanOf, uciToMove, verdictFor,
+  PIECE_NAMES, VERDICT_GLYPH, materialDiff, moveSafety, nullMoveFen, premoveDests, sanOf, uciToMove, verdictFor,
   type Verdict,
 } from './helpers.ts';
 import { preload, waitForEngines } from './loader.ts';
@@ -197,6 +197,7 @@ function render(animate = false) {
   const pos = shown();
   board.setPosition(boardFromChess(pos), lastMove(pos), checkSquare(pos), animate);
   renderHelpers(pos);
+  renderMaterial(pos);
   renderMoves();
   renderStatus();
   renderEval();
@@ -228,6 +229,35 @@ function renderHelpers(pos = shown()) {
 }
 let hintMark: string | null = null;
 let hintArrow: Arrow | null = null;
+
+/** Pieces each side is up, and by how much, beside its end of the board. */
+function renderMaterial(pos = shown()) {
+  const diff = materialDiff(pos);
+  const bottom = board.getOrientation();
+  for (const [id, color] of [['#mat-top', bottom === 'w' ? 'b' : 'w'], ['#mat-bottom', bottom]] as const) {
+    const el = $(id);
+    el.textContent = '';
+    const { pieces, score } = diff[color];
+    let group: HTMLElement | null = null;
+    pieces.forEach((t, i) => {
+      if (t !== pieces[i - 1]) {
+        group = document.createElement('span');
+        group.className = 'mat-group';
+        el.append(group);
+      }
+      const img = document.createElement('img');
+      img.src = ASSET({ type: t, color: 'w' });
+      img.alt = PIECE_NAMES[t];
+      group!.append(img);
+    });
+    if (score) {
+      const s = document.createElement('span');
+      s.className = 'mat-score';
+      s.textContent = `+${score}`;
+      el.append(s);
+    }
+  }
+}
 
 function renderMoves() {
   const ol = $('#moves');
@@ -745,6 +775,7 @@ $('#btn-hint').addEventListener('click', () => void hint());
 $('#btn-flip').addEventListener('click', () => {
   board.setOrientation(board.getOrientation() === 'w' ? 'b' : 'w');
   renderHelpers();
+  renderMaterial();
   renderEval();
 });
 $('#btn-resign').addEventListener('click', resign);

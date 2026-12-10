@@ -287,6 +287,21 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
 .card { background: var(--card); border-radius: 6px; padding: 14px; }
 .card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
 
+/* material: the pieces a side is up, and its lead in points */
+.material {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  flex: none;
+  color: var(--muted);
+}
+.material:first-child { margin: -4px 0 6px; }
+.material:last-child { margin: 6px 0 -4px; }
+.mat-group { display: flex; margin-right: 5px; }
+.mat-group img { width: 24px; height: 24px; opacity: 0.85; }
+.mat-group img + img { margin-left: -13px; }
+.mat-score { font-size: 14px; font-weight: 600; margin-left: 1px; font-variant-numeric: tabular-nums; }
+
 .status { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
 .status.you::before, .status.them::before {
   content: '';
@@ -463,14 +478,16 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
    with its arrows, status, message, actions, helper toolbar, then the small print. */
 
 @media (max-width: 860px) {
-  :root { --board: min(100vw, max(calc(100svh - 360px), 280px), 640px); }
+  :root { --board: min(100vw, max(calc(100svh - 420px), 280px), 640px); }
 
   body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'logo    sound   newgame'
+      'mattop  mattop  mattop'
       'board   board   board'
+      'matbot  matbot  matbot'
       'moves   nav     nav'
       'status  status  status'
       'message message message'
@@ -479,7 +496,7 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
       'footer  footer  footer'
       '.       .       .'
       'foot    foot    foot';
-    grid-template-rows: repeat(8, auto) 1fr auto;
+    grid-template-rows: repeat(10, auto) 1fr auto;
     gap: 8px;
     /* as wide as the board, but no narrower than a phone when the board shrinks on short screens */
     width: max(var(--board), min(100vw, 480px));
@@ -490,6 +507,10 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
   .top, .layout, .panel, .panel > .card { display: contents; }
   /* top bar: title, sound and new game */
   .logo { grid-area: logo; align-self: center; margin: 8px 0 0 12px; font-size: 19px; }
+
+  #mat-top { grid-area: mattop; }
+  #mat-bottom { grid-area: matbot; }
+  .material, .material:first-child, .material:last-child { margin: -4px 10px; height: 24px; }
 
   .board-area { grid-area: board; justify-self: center; flex-direction: column; gap: 0; }
   #board-wrap { width: var(--board); height: var(--board); }
