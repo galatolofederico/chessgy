@@ -11,13 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://galatolofederico.github.io/chessgy/"><img src="docs/screenshots/hero.png" alt="chessgy in the middle of a Ruy Lopez: the board is tinted by square control, a red arrow shows the opponent's threat Qxc2, the bishop on c2 is ringed as hanging, and the move list marks 17. Bh6 as the best move" width="900"></a>
+  <a href="https://galatolofederico.github.io/chessgy/"><img src="docs/screenshots/hero.png" alt="chessgy in the middle of a Ruy Lopez: the board is tinted by square control, a red arrow shows the opponent's threat Qxc2, the bishop on c2 is ringed as hanging, and the move list ends with 17. Bh6 Rc8" width="900"></a>
 </p>
 
 <p align="center">
-  <sub>A Ruy Lopez with every helper on. 17. Bh6 earned a ★ (the engine's best move), but the
-  threat detector has already spotted the reply: the queen wants to take on c2, and the bishop
-  there is ringed as hanging.</sub>
+  <sub>A Ruy Lopez with every helper on. 17. Bh6 hits the rook on f8, but after Black's Rc8 the
+  threat detector has spotted the danger: the queen wants to take on c2, and the bishop there is
+  ringed as hanging.</sub>
 </p>
 
 ---
@@ -135,7 +135,7 @@ smaller errors stopped as well. The panel footer counts how many blunders were s
 
 ### Move feedback and the evaluation bar
 
-<img src="docs/screenshots/feedback.png" alt="The panel says 17. Nxe5: Blunder! Best was Bh6. The move list shows Nxe5 in red with ??, and the evaluation bar on the left has swung to -3.3" width="900">
+<img src="docs/screenshots/feedback.png" alt="The panel says 17. Nxe5: Blunder! Best was Bd3. The move list shows Nxe5 in red with ??, and the evaluation bar on the left has swung to Black" width="900">
 
 **Feedback** compares each of your moves with the engine's best and rates it: **★**
 best, good, **?!** inaccuracy, **?** mistake or **??** blunder. When you missed something
@@ -145,15 +145,15 @@ afterwards.
 **Eval bar** shows the engine's opinion of the position next to the board.
 
 Above, with anti-blunder switched off, White played **17. Nxe5??**: a knight for a pawn.
-Feedback flags it immediately, *"Blunder! Best was Bh6"*, and the bar drops from +0.6 to
-−3.3.
+Feedback flags it immediately, *"Blunder! Best was Bd3"*, and the bar swings from White's
+side to Black's.
 
 ### Hints
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/hint-piece.png" alt="First hint: the bishop on c1 is outlined in blue and the panel says Hint: look at your bishop on c1. Press Hint again to see the move."></td>
-    <td><img src="docs/screenshots/hint-move.png" alt="Second hint: a blue arrow from c1 to h6 and the panel says Hint: the engine's best move is Bh6."></td>
+    <td><img src="docs/screenshots/hint-piece.png" alt="First hint: the bishop on c2 is outlined in blue and the panel says Hint: look at your bishop on c2. Press Hint again to see the move."></td>
+    <td><img src="docs/screenshots/hint-move.png" alt="Second hint: a blue arrow from c2 to d3 and the panel says Hint: the engine's best move is Bd3."></td>
   </tr>
   <tr>
     <td align="center"><sub>First press: <i>which piece?</i></sub></td>
@@ -163,8 +163,8 @@ Feedback flags it immediately, *"Blunder! Best was Bh6"*, and the bar drops from
 
 Stuck? **Hint** gives the answer in two steps. The first press only points at the piece
 to move, so you still have to find the idea yourself. The second press draws the move.
-In the game above, after taking back Nxe5?? the hint pointed to the c1 bishop and then to
-**Bh6**, hitting the rook on f8. That move became the ★ in the screenshot at the top.
+In the game above, instead of 17. Nxe5??, the hint points to the bishop on c2 and then to
+**Bd3**, the same move feedback recommended.
 
 Hints and takebacks are counted in the panel footer, so you know how much help you
 needed.
