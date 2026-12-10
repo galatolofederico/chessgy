@@ -227,27 +227,43 @@ export class BoardView {
     return new Promise((resolve) => {
       this.promo.textContent = '';
       this.promo.classList.remove('hidden');
+      // One column over the promotion file, queen on the promotion square.
       const [col, row] = this.xy(sq);
       const down = row === 0;
-      ['q', 'n', 'r', 'b'].forEach((t, k) => {
+      const box = document.createElement('div');
+      box.className = `promo-col${down ? '' : ' up'}`;
+      box.style.left = `${col * 12.5}%`;
+      box.style.top = `${(down ? row : row - 3) * 12.5}%`;
+      const close = (choice: string | null) => {
+        this.promo.classList.add('hidden');
+        this.promo.textContent = '';
+        window.removeEventListener('keydown', onKey, true);
+        resolve(choice);
+      };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        close(null);
+      };
+      window.addEventListener('keydown', onKey, true);
+      const names: Record<string, string> = { q: 'Queen', n: 'Knight', r: 'Rook', b: 'Bishop' };
+      for (const t of ['q', 'n', 'r', 'b']) {
         const btn = document.createElement('button');
         btn.className = 'promo-choice';
-        btn.style.left = `${col * 12.5}%`;
-        btn.style.top = `${(down ? row + k : row - k) * 12.5}%`;
+        btn.title = btn.ariaLabel = names[t];
         const img = document.createElement('img');
         img.src = ASSET({ type: t, color });
+        img.alt = '';
         btn.append(img);
-        btn.addEventListener('pointerdown', (e) => {
-          e.stopPropagation();
-          this.promo.classList.add('hidden');
-          resolve(t);
-        });
-        this.promo.append(btn);
-      });
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', () => close(t));
+        box.append(btn);
+      }
+      this.promo.append(box);
+      (box.firstElementChild as HTMLElement).focus({ preventScroll: true });
       this.promo.onpointerdown = (e) => {
         e.stopPropagation();
-        this.promo.classList.add('hidden');
-        resolve(null);
+        close(null);
       };
     });
   }
