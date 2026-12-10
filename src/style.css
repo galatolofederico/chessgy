@@ -27,7 +27,7 @@ body {
   flex-direction: column;
 }
 
-button { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; touch-action: manipulation; }
 
 .top {
   display: flex;
@@ -139,7 +139,7 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .sq[data-file]:not([data-file=''])::after,
 .ctl[data-rank]:not([data-rank=''])::before {
   position: absolute;
-  font-size: calc(var(--board) / 52);
+  font-size: max(9px, calc(var(--board) / 52));
   font-weight: 600;
   line-height: 1;
 }
@@ -151,7 +151,7 @@ svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; s
 .ctl { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .ctl .badges { position: absolute; top: 4%; right: 4%; display: flex; gap: 2px; }
 .ctl span {
-  font: 700 calc(var(--board) / 56) / 1 ui-monospace, monospace;
+  font: 700 max(8px, calc(var(--board) / 56)) / 1 ui-monospace, monospace;
   padding: 2px 3px;
   border-radius: 3px;
   color: #fff;
@@ -247,9 +247,9 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
   left: 0;
   right: 0;
   bottom: 0;
-  height: 50%;
+  height: var(--white, 50%);
   background: #eee;
-  transition: height 0.4s ease;
+  transition: height 0.4s ease, width 0.4s ease;
 }
 .evalbar.flipped .fill { bottom: auto; top: 0; }
 .evaltext {
@@ -451,12 +451,163 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
   .hbtn { padding: 0 10px; }
 }
 
+/* ---- phones and narrow tablets ----
+   One column, board edge to edge. The panel and its card dissolve (display: contents)
+   so their pieces land in the layout grid: moves strip and arrows above the board,
+   status, message and actions below it. */
+
 @media (max-width: 860px) {
-  .top { flex-wrap: wrap; justify-content: space-between; }
-  .helperbar { order: 3; flex-basis: 100%; }
+  :root { --board: min(100vw, max(calc(100svh - 250px), 300px), 640px); }
+  body { min-height: 100svh; }
+
+  .top {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    width: var(--board);
+    margin: 0 auto;
+    padding: 10px 10px 6px;
+  }
+  .logo { flex: 1; font-size: 19px; }
+  .newgame { padding: 0 12px; }
   .newgame span { display: inline; }
-  :root { --board: min(calc(100vw - 50px), 70vh); }
-  .layout { flex-direction: column; align-items: center; padding: 0 10px 12px; }
-  .panel { width: 100%; max-width: 560px; height: auto; }
-  .moves { flex: none; height: 150px; }
+
+  .helperbar { order: 3; flex-basis: 100%; gap: 6px; padding-bottom: 4px; }
+  .hgroup { flex: none; }
+  .hbtn, .hmore { height: 36px; }
+  .hbtn { padding: 0 12px; gap: 6px; font-size: 13px; }
+  .hbtn span { display: inline; }
+  .has-more .hbtn { padding-right: 8px; }
+  .hmore { padding: 0 8px 0 5px; }
+  .soundbtn { width: 36px; height: 36px; }
+  .newgame { height: 36px; }
+
+  .layout {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'board' 'status' 'message' 'moves' 'nav' 'actions' 'footer';
+    /* the move list takes whatever height is left over, at least two lines */
+    grid-template-rows: auto auto auto minmax(62px, 1fr) auto auto auto;
+    gap: 6px;
+    width: var(--board);
+    margin: 0 auto;
+    padding: 0 0 10px;
+  }
+  .panel, .panel > .card { display: contents; }
+
+  .board-area { grid-area: board; flex-direction: column; gap: 0; }
+  #board-wrap { width: var(--board); height: var(--board); }
+  .board { box-shadow: none; }
+
+  /* eval bar lies flat on top of the board: white from the left, or from the right when flipped */
+  .evalbar { width: 100%; height: 14px; border-radius: 0; }
+  .evalbar .fill { top: 0; bottom: 0; height: auto; width: var(--white, 50%); }
+  .evalbar.flipped .fill { left: auto; right: 0; top: 0; }
+  .evaltext, .evalbar.black-ahead .evaltext, .evalbar.flipped .evaltext, .evalbar.flipped.black-ahead .evaltext {
+    top: 0; bottom: 0; left: 6px; right: auto;
+    writing-mode: horizontal-tb;
+    transform: none;
+    line-height: 14px;
+  }
+  .evalbar.black-ahead .evaltext, .evalbar.flipped .evaltext { left: auto; right: 6px; }
+  .evalbar.flipped.black-ahead .evaltext { left: 6px; right: auto; }
+
+  /* moves: wrapping lines that fill the space left under the board and scroll */
+  .moves {
+    grid-area: moves;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    margin: 0 10px;
+    padding: 4px;
+    overflow-y: auto;
+    /* zero height so its content cannot stretch the row; min-height fills the row */
+    height: 0;
+    min-height: 100%;
+  }
+  .moves:empty::before { content: 'No moves yet'; color: var(--muted); padding: 4px 6px; }
+  .moves li { display: flex; align-items: baseline; flex: none; padding: 0 2px; }
+  .moves li:nth-child(even) { background: none; }
+  .moves .num { padding-left: 4px; }
+  .mv { padding: 3px 5px; }
+
+  .movenav { grid-area: nav; margin: 0 10px; }
+  .movenav .btn { height: 34px; padding: 0; align-items: center; }
+
+  .status { grid-area: status; margin: 4px 12px 0; font-size: 15px; }
+  .message { grid-area: message; margin: 0 10px; min-height: 36px; padding: 7px 10px; }
+  .message .why .tip { max-width: min(260px, 80vw); }
+
+  .actions { grid-area: actions; margin: 0 10px; }
+  .actions .btn { height: 42px; }
+
+  .footer-row { grid-area: footer; margin: 0 12px; }
+  .foot { padding: 4px 16px calc(8px + env(safe-area-inset-bottom)); font-size: 10.5px; line-height: 1.35; }
+}
+
+@media (max-width: 640px) {
+  /* helpers: a toolbar of seven equal cells, icon over a short label; the options
+     chevron sits on the cell's corner */
+  .helperbar { flex-wrap: nowrap; gap: 4px; padding: 2px 0 0; }
+  .hgroup { flex: 1 1 0; min-width: 0; position: relative; }
+  .hbtn, .has-more .hbtn {
+    flex: 1;
+    min-width: 0;
+    height: 50px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 2px;
+    border-radius: 10px;
+    font-size: 10.5px;
+  }
+  .hbtn span { display: none; }
+  .hbtn::after { content: attr(data-short); line-height: 1; white-space: nowrap; overflow: hidden; max-width: 100%; }
+  .hmore {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    z-index: 1;
+    width: 20px;
+    height: 20px;
+    justify-content: center;
+    padding: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 50%;
+  }
+  .hmore::before { content: ''; position: absolute; inset: -8px; } /* bigger tap target */
+  .hmore svg { width: 12px; height: 12px; }
+}
+@media (max-width: 359px) {
+  .hbtn, .has-more .hbtn { height: 40px; }
+  .hbtn::after { display: none; }
+}
+@media (max-width: 640px) {
+
+  /* popovers become bottom sheets */
+  .pop {
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+  }
+  .pop::backdrop { background: rgba(0, 0, 0, 0.45); }
+  .pop .seg button { padding: 11px 4px; }
+  .pop .btn.wide { padding: 12px; margin-top: 8px; }
+  .pop .toggle { padding: 10px 0 4px; }
+  .pop-desc { font-size: 14px; }
+}
+
+/* No sticky hover colours after a tap. */
+@media (hover: none) {
+  .hbtn:hover, .hmore:hover, .soundbtn:hover { background: var(--card); color: var(--muted); }
+  .hbtn.on:hover { color: #fff; background: rgba(89, 169, 106, 0.22); }
+  .btn:hover:not(:disabled) { background: var(--card-2); }
+  .btn.primary:hover { background: #3f7fbf; }
+  .seg button:hover { background: var(--card-2); }
+  .seg button.active:hover { background: #3f7fbf; }
+  .mv:hover { background: none; }
+  .mv.cur:hover { background: rgba(91, 155, 213, 0.35); }
 }

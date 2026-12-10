@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Play chess against Stockfish in your browser, with training helpers: square control, hanging pieces, threats and anti-blunder." />
     <link rel="icon" href="./pieces/wN.svg" type="image/svg+xml" />
     <title>chessgy: chess with training wheels</title>
@@ -33,25 +33,25 @@
       <span class="logo" title="chess with training wheels">chessgy</span>
       <nav class="helperbar" aria-label="Helpers">
         <div class="hgroup has-more">
-          <button class="hbtn" data-toggle="control" title="Square control: green squares are safe for your pieces, red ones would lose material, yellow ones mean an even trade." aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/><path d="M3 3h9v9H3z" fill="currentColor" stroke="none" opacity=".5"/></svg><span>Control</span></button><button class="hmore" popovertarget="pop-control" aria-label="Control options" title="Control options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+          <button class="hbtn" data-toggle="control" data-short="Control" title="Square control: green squares are safe for your pieces, red ones would lose material, yellow ones mean an even trade." aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/><path d="M3 3h9v9H3z" fill="currentColor" stroke="none" opacity=".5"/></svg><span>Control</span></button><button class="hmore" popovertarget="pop-control" aria-label="Control options" title="Control options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
         </div>
         <div class="hgroup">
-          <button class="hbtn" data-toggle="hanging" title="Hanging pieces. Red ring: your piece can be won. Green ring: you can win theirs." aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Hanging</span></button>
+          <button class="hbtn" data-toggle="hanging" data-short="Hanging" title="Hanging pieces. Red ring: your piece can be won. Green ring: you can win theirs." aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Hanging</span></button>
         </div>
         <div class="hgroup">
-          <button class="hbtn" data-toggle="threats" title="Threat detector: shows what your opponent would play if it were their move again." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/></svg><span>Threats</span></button>
+          <button class="hbtn" data-toggle="threats" data-short="Threats" title="Threat detector: shows what your opponent would play if it were their move again." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9"/></svg><span>Threats</span></button>
         </div>
         <div class="hgroup">
-          <button class="hbtn" data-toggle="safeMoves" title="Safe-move colors: when you pick up a piece, its target squares turn green (safe), yellow (even trade) or red (loses material)." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Safe moves</span></button>
+          <button class="hbtn" data-toggle="safeMoves" data-short="Safe" title="Safe-move colors: when you pick up a piece, its target squares turn green (safe), yellow (even trade) or red (loses material)." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Safe moves</span></button>
         </div>
         <div class="hgroup has-more">
-          <button class="hbtn" data-toggle="antiBlunder" title="Anti-blunder: checks every move with the engine and stops blunders." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>Anti-blunder</span></button><button class="hmore" popovertarget="pop-anti" aria-label="Anti-blunder options" title="Anti-blunder options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+          <button class="hbtn" data-toggle="antiBlunder" data-short="Blunder" title="Anti-blunder: checks every move with the engine and stops blunders." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>Anti-blunder</span></button><button class="hmore" popovertarget="pop-anti" aria-label="Anti-blunder options" title="Anti-blunder options"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
         </div>
         <div class="hgroup">
-          <button class="hbtn" data-toggle="feedback" title="Move feedback: rates each of your moves and names the best one." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg><span>Feedback</span></button>
+          <button class="hbtn" data-toggle="feedback" data-short="Feedback" title="Move feedback: rates each of your moves and names the best one." aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg><span>Feedback</span></button>
         </div>
         <div class="hgroup">
-          <button class="hbtn" data-toggle="evalBar" title="Evaluation bar: who is better, according to the engine." aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="1"/><path d="M8 13h8v8H8z" fill="currentColor"/></svg><span>Eval bar</span></button>
+          <button class="hbtn" data-toggle="evalBar" data-short="Eval" title="Evaluation bar: who is better, according to the engine." aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="1"/><path d="M8 13h8v8H8z" fill="currentColor"/></svg><span>Eval bar</span></button>
         </div>
       </nav>
       <button class="soundbtn" data-toggle="sound" title="Sound effects" aria-label="Sound effects" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="m16 9 6 6m0-6-6 6"/></svg></button>

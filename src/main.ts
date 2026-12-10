@@ -245,11 +245,17 @@ function renderMoves() {
     }
     ol.append(li);
   }
-  if (viewPly === null) ol.scrollTop = ol.scrollHeight;
-  else if (curEl) {
+  // On phones the list is a horizontal strip; keep the current move in view on either axis.
+  if (viewPly === null) {
+    ol.scrollTop = ol.scrollHeight;
+    ol.scrollLeft = ol.scrollWidth;
+  } else if (curEl) {
     const top = curEl.offsetTop - ol.offsetTop;
     if (top < ol.scrollTop || top + curEl.offsetHeight > ol.scrollTop + ol.clientHeight)
       ol.scrollTop = top - ol.clientHeight / 2;
+    const left = curEl.offsetLeft - ol.offsetLeft;
+    if (left < ol.scrollLeft || left + curEl.offsetWidth > ol.scrollLeft + ol.clientWidth)
+      ol.scrollLeft = left - ol.clientWidth / 2;
   }
   const n = meta.length, at = viewPly ?? n;
   ($('#nav-first') as HTMLButtonElement).disabled = ($('#nav-prev') as HTMLButtonElement).disabled = at === 0;
@@ -293,7 +299,7 @@ function renderEval() {
   const whiteCp = sign * toCp(line.score);
   const whiteScore = line.score.mate !== undefined ? { mate: sign * line.score.mate } : { cp: sign * (line.score.cp ?? 0) };
   if (chess.isCheckmate()) whiteScore.mate = 0;
-  ($('#evalbar .fill') as HTMLElement).style.height = `${winPct(whiteCp)}%`;
+  bar.style.setProperty('--white', `${winPct(whiteCp)}%`);
   const blackAhead = whiteScore.mate !== undefined ? whiteScore.mate < 0 || (whiteScore.mate === 0 && chess.turn() === 'w') : whiteCp < 0;
   bar.classList.toggle('black-ahead', blackAhead);
   $('#evalbar .evaltext').textContent = formatScore(whiteScore).replace('#-', '#');
@@ -678,9 +684,17 @@ document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((el) => {
 });
 
 // Popovers open under the button that invoked them, kept inside the viewport.
+// On phones they are bottom sheets instead, placed by the stylesheet.
+const phone = matchMedia('(max-width: 640px)');
 document.querySelectorAll<HTMLElement>('.pop[popover]').forEach((pop) => {
   pop.addEventListener('beforetoggle', (e) => {
     if ((e as ToggleEvent).newState !== 'open') return;
+    if (phone.matches) {
+      pop.style.removeProperty('width');
+      pop.style.removeProperty('top');
+      pop.style.removeProperty('left');
+      return;
+    }
     const trigger = document.querySelector(`[popovertarget="${pop.id}"]`)!;
     const anchor = (trigger.closest('.hgroup') ?? trigger).getBoundingClientRect();
     const width = Math.min(320, innerWidth - 16);
