@@ -45,8 +45,8 @@ type Settings = {
 };
 
 const DEFAULTS: Settings = {
-  color: 'w', level: 3, control: false, controlNumbers: false, hanging: true, threats: false,
-  safeMoves: false, evalBar: false, feedback: true, antiBlunder: false, strict: false,
+  color: 'w', level: 3, control: true, controlNumbers: false, hanging: true, threats: true,
+  safeMoves: false, evalBar: false, feedback: true, antiBlunder: true, strict: false,
   sound: true,
 };
 
@@ -56,7 +56,15 @@ type SavedGame = { moves: string[]; meta: PlyMeta[]; userColor: Color; result: s
 
 // ---- state --------------------------------------------------------------------
 
-const settings: Settings = { ...DEFAULTS, ...loadJSON<Partial<Settings>>('chessgy.settings', {}) };
+// Bump when the helper defaults change, so returning players get the new defaults once.
+const SETTINGS_VERSION = 3;
+const stored = loadJSON<Partial<Settings> & { v?: number }>('chessgy.settings', {});
+const settings: Settings = { ...DEFAULTS, ...stored };
+if (stored.v !== SETTINGS_VERSION) {
+  for (const key of ['control', 'hanging', 'threats', 'safeMoves', 'evalBar', 'feedback', 'antiBlunder'] as const) {
+    settings[key] = DEFAULTS[key];
+  }
+}
 // Older versions stored anti-blunder as 'off' | 'warn' | 'block'.
 settings.antiBlunder = settings.antiBlunder === true || (settings.antiBlunder as unknown) === 'warn' || (settings.antiBlunder as unknown) === 'block';
 const chess = new Chess();
@@ -124,7 +132,7 @@ function loadJSON<T>(key: string, fallback: T): T {
 }
 
 function save() {
-  localStorage.setItem('chessgy.settings', JSON.stringify(settings));
+  localStorage.setItem('chessgy.settings', JSON.stringify({ ...settings, v: SETTINGS_VERSION }));
   const g: SavedGame = { moves: chess.history(), meta, userColor, result, assists };
   localStorage.setItem('chessgy.game', JSON.stringify(g));
 }
