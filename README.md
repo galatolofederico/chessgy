@@ -7,7 +7,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/hero.png" alt="chessgy in the middle of a Ruy Lopez: the board is tinted by square control, a red arrow shows the opponent's threat Qxc2, the bishop on c2 is ringed as hanging, and the move list marks 17. Bh6 as the best move" width="900">
+  <a href="https://galatolofederico.github.io/chessgy/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20now-in%20your%20browser-2b2a28?style=for-the-badge&amp;labelColor=3d7fc1" alt="Play now in your browser" height="40"></a>
+</p>
+
+<p align="center">
+  <a href="https://galatolofederico.github.io/chessgy/"><img src="docs/screenshots/hero.png" alt="chessgy in the middle of a Ruy Lopez: the board is tinted by square control, a red arrow shows the opponent's threat Qxc2, the bishop on c2 is ringed as hanging, and the move list marks 17. Bh6 as the best move" width="900"></a>
 </p>
 
 <p align="center">
@@ -288,7 +292,8 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The build uses relative paths, so it works from any sub-path.
+The build uses relative paths, so it works from any sub-path. The live site,
+<https://galatolofederico.github.io/chessgy/>, always runs the latest `v*` tag.
 
 ## License and credits
 
