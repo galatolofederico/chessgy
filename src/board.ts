@@ -33,7 +33,7 @@ const TONE_BG: Record<Tone | 'none', string> = {
   none: '',
 };
 
-const ASSET = (p: { type: string; color: string }) =>
+export const ASSET = (p: { type: string; color: string }) =>
   `${import.meta.env.BASE_URL}pieces/${p.color}${p.type.toUpperCase()}.svg`;
 
 export class BoardView {

@@ -1,11 +1,12 @@
 import './style.css';
 import { Chess, type Color, type Move } from 'chess.js';
-import { BoardView, type Arrow, type Dest, type Mark } from './board.ts';
+import { ASSET, BoardView, type Arrow, type Dest, type Mark } from './board.ts';
 import { boardFromChess, controlMap, hangingPieces, safetyMap, sqName } from './attacks.ts';
 import { Engine, formatScore, toCp, winPct, type Job, type SearchResult } from './engine.ts';
 import {
   PIECE_NAMES, VERDICT_GLYPH, moveSafety, nullMoveFen, sanOf, uciToMove, verdictFor, type Verdict,
 } from './helpers.ts';
+import { preload, waitForEngines } from './loader.ts';
 import { play as playSound, playMove, setSoundEnabled, unlockAudio } from './sound.ts';
 
 // ---- configuration ----------------------------------------------------------
@@ -74,8 +75,15 @@ let currentEval: { fen: string; result: SearchResult } | null = null;
 /** Number of plies shown while browsing the history; null follows the live game. */
 let viewPly: number | null = null;
 
-const player = new Engine(ENGINE_URL);
-const analyst = new Engine(ENGINE_URL);
+// Download the wasm and pieces once, behind the loading screen, then hand the
+// downloaded wasm to both engine workers.
+const wasmUrl = await preload(
+  ENGINE_URL.replace(/\.js$/, '.wasm'),
+  ['w', 'b'].flatMap((color) => [...'pnbrqk'].map((type) => ASSET({ color, type }))),
+);
+const player = new Engine(ENGINE_URL, wasmUrl);
+const analyst = new Engine(ENGINE_URL, wasmUrl);
+void waitForEngines([player.ready, analyst.ready]);
 /** Recent full-strength analyses by FEN, shared by the helpers. */
 const analyses = new Map<string, Job>();
 let threatJob: Job | null = null;

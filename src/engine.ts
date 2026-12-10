@@ -17,13 +17,17 @@ export class Engine {
   private worker: Worker;
   private listeners = new Set<(line: string) => void>();
   private queue: Promise<unknown>;
+  /** Resolves once the engine has answered uciok and readyok. */
+  readonly ready: Promise<void>;
 
-  constructor(url: string) {
-    this.worker = new Worker(url);
+  /** `wasmUrl` overrides where the worker fetches its wasm from. */
+  constructor(url: string, wasmUrl?: string) {
+    this.worker = new Worker(wasmUrl ? `${url}#${encodeURIComponent(wasmUrl)}` : url);
     this.worker.onmessage = (e) => {
       for (const l of [...this.listeners]) l(String(e.data));
     };
-    this.queue = this.waitFor('uciok', 'uci').then(() => this.waitFor('readyok', 'isready'));
+    this.ready = this.waitFor('uciok', 'uci').then(() => this.waitFor('readyok', 'isready')).then(() => {});
+    this.queue = this.ready;
   }
 
   private send(cmd: string) {

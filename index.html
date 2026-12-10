@@ -6,8 +6,29 @@
     <meta name="description" content="Play chess against Stockfish in your browser, with training helpers: square control, hanging pieces, threats and anti-blunder." />
     <link rel="icon" href="./pieces/wN.svg" type="image/svg+xml" />
     <title>chessgy: chess with training wheels</title>
+    <style>
+      /* Inline so the loading screen paints before the app bundle arrives. */
+      #loader {
+        position: fixed; inset: 0; z-index: 1000;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        background: #1c1b19; color: #d6d3ce;
+        font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        transition: opacity 0.3s;
+      }
+      #loader.done { opacity: 0; pointer-events: none; }
+      #loader .loader-logo { font-size: 28px; font-weight: 600; letter-spacing: 0.3px; }
+      #loader .loader-track { width: min(320px, 80vw); height: 6px; border-radius: 3px; background: #3a3835; overflow: hidden; }
+      #loader .loader-fill { width: 0; height: 100%; background: #5b9bd5; transition: width 0.15s; }
+      #loader .loader-label { color: #8f8b85; font-variant-numeric: tabular-nums; text-align: center; max-width: 80vw; }
+      #loader.error .loader-fill { background: #d4533d; }
+    </style>
   </head>
   <body>
+    <div id="loader" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <span class="loader-logo">chessgy</span>
+      <div class="loader-track"><div class="loader-fill"></div></div>
+      <span class="loader-label">Loading…</span>
+    </div>
     <header class="top">
       <span class="logo" title="chess with training wheels">chessgy</span>
       <nav class="helperbar" aria-label="Helpers">
