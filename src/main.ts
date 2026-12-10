@@ -685,7 +685,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((el) => {
 
 // Popovers open under the button that invoked them, kept inside the viewport.
 // On phones they are bottom sheets instead, placed by the stylesheet.
-const phone = matchMedia('(max-width: 640px)');
+const phone = matchMedia('(max-width: 860px)');
 document.querySelectorAll<HTMLElement>('.pop[popover]').forEach((pop) => {
   pop.addEventListener('beforetoggle', (e) => {
     if ((e as ToggleEvent).newState !== 'open') return;
