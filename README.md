@@ -278,6 +278,25 @@ npm run build    # type-check, then build the static site into dist/
 npm run preview  # serve the production build locally
 ```
 
+### Updating the screenshots
+
+After changing the UI, regenerate every image in [`docs/screenshots/`](docs/screenshots):
+
+```sh
+npx playwright install chromium   # once, to download the browser
+npm run screenshots               # all of them (about a minute)
+npm run screenshots -- hero       # or only some: scholar, control, feedback, hints, hero
+```
+
+[`scripts/screenshots.ts`](scripts/screenshots.ts) builds the site, serves it locally and
+plays the games from this README in headless Chromium. Each game is loaded up to the
+interesting moment, and the last moves are played with real mouse clicks. Everything the
+helpers show comes from the real engine, whose analysis is reproducible in a fresh page.
+Only the opponent's replies are scripted, since its reduced Skill Level is random by
+design, so repeated runs give the same pictures. The script prints what the message panel
+says in each shot, so you can check that the captions above still match. If ImageMagick is
+installed, the PNGs are also recompressed losslessly.
+
 ## Deploying
 
 The site is static: serve `dist/` from anywhere.
