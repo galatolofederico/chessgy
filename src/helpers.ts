@@ -1,6 +1,6 @@
 // Training-helper logic that sits between the rules (chess.js), the static
 // analysis (attacks.ts) and the engine.
-import { Chess, type Move } from 'chess.js';
+import { Chess, type Move, type Square } from 'chess.js';
 import { VALUES, boardFromChess, opp, see, sqIdx } from './attacks.ts';
 
 export type Safety = 'good' | 'equal' | 'bad';
@@ -78,3 +78,53 @@ export function sanOf(fen: string, uci: string): string {
 export const PIECE_NAMES: Record<string, string> = {
   p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king',
 };
+
+/**
+ * Squares a premove may target, as on lichess: the piece's own geometry on an
+ * empty board, since by the time it is played the position will have changed.
+ * Pawns may premove a diagonal capture; kings may premove castling.
+ */
+export function premoveDests(pos: Chess, from: string): string[] {
+  const p = pos.get(from as Square);
+  if (!p) return [];
+  const f = from.charCodeAt(0) - 97, r = Number(from[1]) - 1;
+  const out: string[] = [];
+  const add = (df: number, dr: number) => {
+    const x = f + df, y = r + dr;
+    if (x < 0 || x > 7 || y < 0 || y > 7) return false;
+    out.push(String.fromCharCode(97 + x) + (y + 1));
+    return true;
+  };
+  const ray = (dirs: number[][]) => {
+    for (const [df, dr] of dirs) for (let k = 1; add(df * k, dr * k); k++);
+  };
+  const ORTHO = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const DIAG = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  switch (p.type) {
+    case 'n':
+      for (const [a, b] of [[1, 2], [2, 1]]) for (const sa of [1, -1]) for (const sb of [1, -1]) add(a * sa, b * sb);
+      break;
+    case 'b': ray(DIAG); break;
+    case 'r': ray(ORTHO); break;
+    case 'q': ray([...ORTHO, ...DIAG]); break;
+    case 'k': {
+      for (const [df, dr] of [...ORTHO, ...DIAG]) add(df, dr);
+      const rights = pos.getCastlingRights(p.color);
+      if (f === 4 && r === (p.color === 'w' ? 0 : 7)) {
+        if (rights.k) add(2, 0);
+        if (rights.q) add(-2, 0);
+      }
+      break;
+    }
+    case 'p': {
+      const dir = p.color === 'w' ? 1 : -1;
+      add(0, dir);
+      if (r === (p.color === 'w' ? 1 : 6)) add(0, 2 * dir);
+      add(-1, dir);
+      add(1, dir);
+      break;
+    }
+  }
+  return out;
+}
+

@@ -231,6 +231,11 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
 .promo-choice img { width: 100%; height: 100%; }
 .promo-choice:hover { background: radial-gradient(#fff 20%, #e9a33a 80%); }
 
+/* premoves: the queued move, and the dots of the squares a premove may target */
+.sq.premove::before { content: ''; position: absolute; inset: 0; background: rgba(20, 30, 85, 0.45); }
+.sq.dest-empty.pre::after { background: rgba(20, 30, 85, 0.55); }
+.sq.dest-capture.pre::before { background: radial-gradient(transparent 0%, transparent 79%, rgba(20, 30, 85, 0.45) 80%); }
+
 /* ---- eval bar ---- */
 
 .evalbar {

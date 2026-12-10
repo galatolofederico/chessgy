@@ -4,7 +4,8 @@ import type { Board, Control, Tone } from './attacks.ts';
 import { sqIdx, sqName } from './attacks.ts';
 import type { Safety } from './helpers.ts';
 
-export type Dest = { sq: string; safety?: Safety };
+/** A target square; `premove` marks one queued for after the opponent's move. */
+export type Dest = { sq: string; safety?: Safety; premove?: boolean };
 export type Mark = { sq: string; kind: 'hang-own' | 'hang-opp' | 'hint' };
 export type Arrow = { from: string; to: string; kind: 'threat' | 'hint' | 'refute' | 'best' };
 /** A user drawing made with the right mouse button: an arrow, or a circle when from === to. */
@@ -57,8 +58,12 @@ export class BoardView {
     y0: number;
     /** The piece was already selected when pressed: a plain click deselects it. */
     wasSelected: boolean;
+    /** Last pointer position, to carry the drag over a redraw of the pieces. */
+    x: number;
+    y: number;
   } | null = null;
   private lastMove: [string, string] | null = null;
+  private premove: [string, string] | null = null;
   private check: string | null = null;
   private arrows: Arrow[] = [];
   private marks: Mark[] = [];
@@ -143,6 +148,11 @@ export class BoardView {
       this.shapes = [];
       this.drawArrows();
     }
+    // A piece picked up during the opponent's turn stays in hand if it was not
+    // taken, now with its legal moves; so does one being dragged.
+    const sel = this.selected;
+    const keep = sel && board[sqIdx(sel)] && board[sqIdx(sel)]?.type === this.board[sqIdx(sel)]?.type
+      && board[sqIdx(sel)]?.color === this.board[sqIdx(sel)]?.color ? sel : null;
     this.board = board;
     this.lastMove = lastMove;
     this.check = check;
@@ -171,6 +181,25 @@ export class BoardView {
     }
     this.selected = null;
     this.currentDests = [];
+    const dests = keep ? this.h.dests(keep) : [];
+    if (keep && dests.length) {
+      this.selected = keep;
+      this.currentDests = dests;
+    }
+    const d = this.drag;
+    if (d) {
+      const img = this.selected === d.from ? this.pieces.get(sqIdx(d.from)) : undefined;
+      if (img) {
+        d.img = img;
+        if (d.moved) this.dragTo(d.x, d.y);
+      } else this.drag = null;
+    }
+    this.drawSquares();
+  }
+
+  /** Show a queued premove, or none. */
+  setPremove(m: [string, string] | null) {
+    this.premove = m;
     this.drawSquares();
   }
 
@@ -244,9 +273,11 @@ export class BoardView {
       const cls = ['sq', light ? 'light' : 'dark'];
       if (this.lastMove?.includes(name)) cls.push('last');
       if (this.check === name) cls.push('check');
+      if (this.premove?.includes(name)) cls.push('premove');
       if (this.selected === name) cls.push('selected');
       const d = destMap.get(name);
       if (d) cls.push('dest', this.board[i] ? 'dest-capture' : 'dest-empty', d.safety ? `safe-${d.safety}` : 'safe-none');
+      if (d?.premove) cls.push('pre');
       for (const k of markMap.get(name) ?? []) cls.push(`mark-${k}`);
       s.className = cls.join(' ');
 
@@ -409,19 +440,26 @@ export class BoardView {
     const wasSelected = this.selected === sq;
     if (!wasSelected) this.select(sq);
     const img = this.pieces.get(sqIdx(sq));
-    if (img) this.drag = { from: sq, img, moved: false, x0: e.clientX, y0: e.clientY, wasSelected };
+    if (img) this.drag = { from: sq, img, moved: false, x0: e.clientX, y0: e.clientY, wasSelected, x: e.clientX, y: e.clientY };
   }
 
   private pointerMove(e: PointerEvent) {
     this.moveDrawing(e);
     const d = this.drag;
     if (!d) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
     d.moved = true;
+    this.dragTo(e.clientX, e.clientY);
+  }
+
+  private dragTo(x: number, y: number) {
+    const d = this.drag!;
     const r = this.el.getBoundingClientRect();
     const size = r.width / 8;
     d.img.classList.add('dragging');
-    d.img.style.transform = `translate(${e.clientX - r.left - size / 2}px, ${e.clientY - r.top - size / 2}px)`;
+    d.img.style.transform = `translate(${x - r.left - size / 2}px, ${y - r.top - size / 2}px)`;
   }
 
   private pointerUp(e: PointerEvent) {
@@ -440,10 +478,12 @@ export class BoardView {
       return;
     }
     const sq = this.squareAt(e.clientX, e.clientY);
-    if (sq && sq !== d.from && this.currentDests.some((x) => x.sq === sq)) {
-      // Show the piece on its target while the move is processed.
+    const dest = sq && sq !== d.from ? this.currentDests.find((x) => x.sq === sq) : undefined;
+    if (sq && dest) {
+      // Show the piece on its target while the move is processed; a premove
+      // leaves it where it stands, as the move is only queued.
       d.img.classList.add('no-anim');
-      this.place(d.img, sq);
+      if (!dest.premove) this.place(d.img, sq);
       this.select(null);
       this.h.onMove(d.from, sq);
     } else if (sq !== d.from) {

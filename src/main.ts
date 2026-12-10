@@ -4,7 +4,8 @@ import { ASSET, BoardView, type Arrow, type Dest, type Mark } from './board.ts';
 import { boardFromChess, controlMap, hangingPieces, safetyMap, sqName } from './attacks.ts';
 import { Engine, formatScore, toCp, winPct, type Job, type SearchResult } from './engine.ts';
 import {
-  PIECE_NAMES, VERDICT_GLYPH, moveSafety, nullMoveFen, sanOf, uciToMove, verdictFor, type Verdict,
+  PIECE_NAMES, VERDICT_GLYPH, moveSafety, nullMoveFen, premoveDests, sanOf, uciToMove, verdictFor,
+  type Verdict,
 } from './helpers.ts';
 import { preload, waitForEngines } from './loader.ts';
 import { play as playSound, playMove, setSoundEnabled, unlockAudio } from './sound.ts';
@@ -74,6 +75,8 @@ let refutation: Arrow | null = null;
 let currentEval: { fen: string; result: SearchResult } | null = null;
 /** Number of plies shown while browsing the history; null follows the live game. */
 let viewPly: number | null = null;
+/** A move queued during the engine's turn, played as soon as it is legal. */
+let premove: [string, string] | null = null;
 
 // Download the wasm and pieces once, behind the loading screen, then hand the
 // downloaded wasm to both engine workers.
@@ -95,9 +98,19 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySe
 
 const board = new BoardView($('#board-wrap'), {
   dests: (from) => dests(from),
-  onMove: (from, to) => void userMove(from, to),
-  onSelect: () => {},
+  onMove: (from, to) => {
+    if (isUserTurn()) void userMove(from, to);
+    else setPremove([from, to]);
+  },
+  // Picking up a piece, or clicking away, drops a queued premove.
+  onSelect: () => setPremove(null),
 });
+
+function setPremove(m: [string, string] | null) {
+  if (!m && !premove) return;
+  premove = m;
+  board.setPremove(m);
+}
 
 // ---- persistence ----------------------------------------------------------------
 
@@ -270,6 +283,7 @@ function goTo(ply: number) {
   const to = Math.max(0, Math.min(n, ply));
   if (to === from) return;
   viewPly = to === n ? null : to;
+  if (viewPly !== null) setPremove(null);
   board.deselect();
   render(to === from + 1);
   if (to === from + 1) playMove(chess.history({ verbose: true })[to - 1]);
@@ -336,7 +350,11 @@ function setMessage(html: string, kind: 'info' | 'good' | 'warn' | 'bad' = 'info
 // ---- user moves ---------------------------------------------------------------------
 
 function dests(from: string): Dest[] {
-  if (viewPly !== null || busy || gameOver() || !isUserTurn()) return [];
+  if (viewPly !== null || busy || gameOver()) return [];
+  if (!isUserTurn()) {
+    if (chess.get(from as Move['from'])?.color !== userColor) return [];
+    return premoveDests(chess, from).map((sq) => ({ sq, premove: true }));
+  }
   const moves = chess.moves({ square: from as Move['from'], verbose: true });
   const seen = new Map<string, Dest>();
   const fen = chess.fen();
@@ -411,12 +429,13 @@ function blockedMessage(san: string, ev: MoveEval) {
   why.addEventListener('blur', () => show(false));
 }
 
-async function userMove(from: string, to: string) {
+/** Play the user's move; `promotion` skips the picker (premoves promote to a queen). */
+async function userMove(from: string, to: string, promotion?: string) {
   const candidates = chess.moves({ square: from as Move['from'], verbose: true }).filter((m) => m.to === to);
   if (!candidates.length || busy) return render();
   let move = candidates[0];
   if (move.promotion) {
-    const piece = await board.askPromotion(userColor, to);
+    const piece = promotion ?? await board.askPromotion(userColor, to);
     if (!piece) return render();
     move = candidates.find((m) => m.promotion === piece) ?? move;
   }
@@ -483,6 +502,7 @@ function positionChanged(animate: boolean) {
 
   const fen = chess.fen();
   if (gameOver()) {
+    setPremove(null);
     const text = gameResultText();
     if (text) setMessage(text, chess.isCheckmate() && chess.turn() !== userColor ? 'good' : 'info');
     const won = chess.isCheckmate() && chess.turn() !== userColor;
@@ -495,8 +515,17 @@ function positionChanged(animate: boolean) {
     currentEval = { fen, result: r };
     renderEval();
   });
-  if (isUserTurn()) void findThreat();
-  else void engineMove();
+  if (!isUserTurn()) void engineMove();
+  else if (!playPremove()) void findThreat();
+}
+
+/** Play the queued premove if it is legal now, or drop it. */
+function playPremove(): boolean {
+  const p = premove;
+  setPremove(null);
+  if (!p || !chess.moves({ square: p[0] as Move['from'], verbose: true }).some((m) => m.to === p[1])) return false;
+  void userMove(p[0], p[1], 'q');
+  return true;
 }
 
 async function engineMove() {
@@ -566,6 +595,7 @@ function newGame() {
   currentEval = null;
   busy = false;
   viewPly = null;
+  setPremove(null);
   chess.reset();
   meta = [];
   result = null;
@@ -583,6 +613,7 @@ function newGame() {
 function takeback() {
   if (busy || !chess.history({ verbose: true }).some((m) => m.color === userColor)) return;
   opponentJob?.cancel();
+  setPremove(null);
   result = null;
   viewPly = null;
   do {
@@ -622,6 +653,7 @@ async function hint() {
 function resign() {
   if (gameOver()) return;
   opponentJob?.cancel();
+  setPremove(null);
   result = 'You resigned.';
   positionChanged(false);
 }
@@ -741,6 +773,11 @@ document.addEventListener('keydown', (e) => {
     ArrowDown: () => meta.length,
     End: () => meta.length,
   };
+  if (e.key === 'Escape' && premove) {
+    setPremove(null);
+    board.deselect();
+    return;
+  }
   const target = keys[e.key];
   if (!target) return;
   e.preventDefault();
