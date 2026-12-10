@@ -454,26 +454,27 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
 /* ---- phones and narrow tablets ----
    One column the width of the board, with the board at the very top. The header,
    layout, panel and card all dissolve (display: contents) so their pieces land in
-   one body grid: board, move strip with its arrows, status with sound and new game,
-   message, actions, helper toolbar, then the small print. */
+   one body grid: a top bar with the title, sound and new game, the board, move strip
+   with its arrows, status, message, actions, helper toolbar, then the small print. */
 
 @media (max-width: 860px) {
-  :root { --board: min(100vw, max(calc(100svh - 330px), 280px), 640px); }
+  :root { --board: min(100vw, max(calc(100svh - 360px), 280px), 640px); }
 
   body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
+      'logo    sound   newgame'
       'board   board   board'
       'moves   nav     nav'
-      'status  sound   newgame'
+      'status  status  status'
       'message message message'
       'actions actions actions'
       'helpers helpers helpers'
       'footer  footer  footer'
       '.       .       .'
       'foot    foot    foot';
-    grid-template-rows: repeat(7, auto) 1fr auto;
+    grid-template-rows: repeat(8, auto) 1fr auto;
     gap: 8px;
     /* as wide as the board, but no narrower than a phone when the board shrinks on short screens */
     width: max(var(--board), min(100vw, 480px));
@@ -482,7 +483,8 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
     padding-top: env(safe-area-inset-top);
   }
   .top, .layout, .panel, .panel > .card { display: contents; }
-  .logo { display: none; }
+  /* top bar: title, sound and new game */
+  .logo { grid-area: logo; align-self: center; margin: 8px 0 0 12px; font-size: 19px; }
 
   .board-area { grid-area: board; justify-self: center; flex-direction: column; gap: 0; }
   #board-wrap { width: var(--board); height: var(--board); }
@@ -526,8 +528,8 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
   .movenav .btn { flex: 1; min-width: 40px; height: 36px; padding: 0; align-items: center; }
 
   .status { grid-area: status; align-self: center; margin: 0 0 0 12px; font-size: 15px; }
-  .soundbtn { grid-area: sound; width: 36px; height: 36px; }
-  .newgame { grid-area: newgame; height: 36px; padding: 0 12px; margin-right: 10px; }
+  .soundbtn { grid-area: sound; align-self: end; width: 36px; height: 36px; }
+  .newgame { grid-area: newgame; align-self: end; height: 36px; padding: 0 12px; margin: 8px 10px 0 0; }
   .newgame span { display: inline; }
 
   .message { grid-area: message; margin: 0 10px; min-height: 36px; padding: 7px 10px; }
@@ -574,10 +576,10 @@ polygon.arrow-hint, polygon.arrow-best { fill: #3c84e6; stroke: #3c84e6; }
     min-width: 0;
     height: 40px;
     justify-content: center;
-    gap: 6px;
-    padding: 0 6px;
+    gap: 5px;
+    padding: 0 4px;
     border-radius: 10px;
-    font-size: 12.5px;
+    font-size: 12px;
   }
   .hbtn span { display: none; }
   .hbtn::after { content: attr(data-short); line-height: 1; white-space: nowrap; overflow: hidden; max-width: 100%; }
